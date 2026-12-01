@@ -333,6 +333,7 @@
   @keyframes slideUp { from { transform: translateY(30px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
   @keyframes toastIn { from { opacity: 0; transform: translateX(-50%) translateY(10px); } to { opacity: 1; transform: translateX(-50%) translateY(0); } }
   @keyframes toastOut { from { opacity: 1; } to { opacity: 0; } }
+  @keyframes calCardFlash { 0%,60% { box-shadow: 0 0 0 4px rgba(240,124,63,.55); } 100% { box-shadow: 0 0 0 0 rgba(240,124,63,0); } }
 
   /* シナリオ比較 */
   .scenario-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 12px; }
@@ -2049,13 +2050,33 @@ function initCalendarTab() {
   renderCalendarTab();
 }
 
-// アラートカードからカレンダーへジャンプ（指定日の月を表示）
-function gotoCalendarFromAlert(dateStr) {
+// アラートカードからカレンダーへジャンプ（チェックインの月を開き、その予約のカードまで動かして光らせる）
+// 2026-12-01 オーナー「要対応の予約を押したら、カレンダータブの対象の予約のところにきちんと飛ぶように」
+// 以前は月を開くだけで、カードの場所までは動かなかった
+function gotoCalendarFromAlert(dateStr, code) {
   if (dateStr) {
     const [y, m] = dateStr.split('/').map(Number);
     if (y && m) { calendarYear = y; calendarMonth = m; }
   }
   showTab('calendar');
+  if (!code) return;
+  let card = document.getElementById('calcard-' + code);
+  // 物件の絞り込みで隠れているときは「全物件」に戻して描き直す
+  if (!card && calendarPropFilter !== 'all') {
+    calendarPropFilter = 'all';
+    renderCalendarTab();
+    card = document.getElementById('calcard-' + code);
+  }
+  if (!card) return;
+  // 「済んだ予約」の中にたたまれていたら開く
+  const det = card.closest('details');
+  if (det && !det.open) { det.open = true; _calDoneOpen = true; }
+  requestAnimationFrame(() => {
+    card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    card.style.animation = 'none';
+    void card.offsetWidth;
+    card.style.animation = 'calCardFlash 2.2s ease-out';
+  });
 }
 
 function calendarMove(delta) {
@@ -2191,7 +2212,7 @@ function renderCalendarTab() {
         const _chBadge = _isBookingCom
           ? `<span style="font-size:10px;font-weight:800;background:#003580;color:white;padding:1px 5px;border-radius:3px;margin-left:4px">📘 B.com</span>`
           : `<span style="font-size:10px;font-weight:800;background:#FF5A5F;color:white;padding:1px 5px;border-radius:3px;margin-left:4px">🅐 Airbnb</span>`;
-        const _cardHtml = `<div style="background:white;border-radius:14px;padding:10px 12px;margin-bottom:6px;${borderStyle}">
+        const _cardHtml = `<div ${b.code ? `id="calcard-${escHtml(b.code)}"` : ''} style="background:white;border-radius:14px;padding:10px 12px;margin-bottom:6px;${borderStyle}">
           <!-- ヘッダー：物件名 → ゲスト名 → 🔑チェックイン → 🚪チェックアウト（2026-11-12 日付を名前の下に大きく） -->
           <div style="margin-bottom:6px">
             <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap">
@@ -4671,7 +4692,7 @@ function renderDashboard() {
           <button onclick="event.stopPropagation();toggleCheckForDash('${b.code}','${t.field}')" style="font-size:11px;font-weight:700;padding:7px 9px;border-radius:9px;border:none;cursor:pointer;background:#1C1C1E;color:white;flex-shrink:0;white-space:nowrap;line-height:1.2;text-align:center">${t.btn}</button>
         </div>`;
       }).join('');
-      return `<div onclick="gotoCalendarFromAlert('${ciStr}')" style="margin-top:8px;padding:8px 8px 9px 10px;border-left:4px solid ${edge};background:#FAFAF9;border-radius:0 10px 10px 0;cursor:pointer">
+      return `<div onclick="gotoCalendarFromAlert('${ciStr}','${b.code}')" style="margin-top:8px;padding:8px 8px 9px 10px;border-left:4px solid ${edge};background:#FAFAF9;border-radius:0 10px 10px 0;cursor:pointer">
         <div style="display:flex;align-items:baseline;gap:6px;flex-wrap:wrap">
           <span style="font-size:14px;font-weight:800;color:#1C1C1E">${escHtml(b.guestName||'ゲスト')}</span>
           <span style="font-size:11px;font-weight:700;color:${getPropColor(pid)}">${prop ? escHtml(prop.name) : ''}</span>
