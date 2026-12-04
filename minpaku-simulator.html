@@ -383,12 +383,37 @@
   .login-error { font-size: 12px; color: #e53e3e; text-align: center; display: none; }
   /* ログアウトボタン */
   #logout-btn {
-    background: none; border: none; cursor: pointer;
-    color: #B0ADA8; font-size: 11px; padding: 4px 8px;
-    border-radius: 6px; transition: background 0.15s;
-    white-space: nowrap;
+    background: white; border: 1.5px solid #E8E6E1; cursor: pointer;
+    color: #6B6862; font-size: 13px; font-weight: 700; padding: 10px 22px; min-height: 40px;
+    border-radius: 10px; white-space: nowrap;
   }
-  #logout-btn:hover { background: rgba(255,255,255,0.15); color: #fff; }
+  #logout-btn:hover { background: #F9F8F6; }
+
+  /* 下のタブ「その他」（スマホだけ。試算・物件候補・設定をまとめて、下のタブを5つにする・2026-12-05） */
+  #more-menu { display: none; position: fixed; inset: 0; z-index: 190; }
+  #more-menu.open { display: block; }
+  #more-menu .more-backdrop { position: absolute; inset: 0; background: rgba(0,0,0,.18); }
+  #more-menu .more-sheet {
+    position: absolute; right: 8px; bottom: calc(62px + env(safe-area-inset-bottom));
+    width: 230px; background: white; border-radius: 14px; box-shadow: 0 8px 28px rgba(0,0,0,.22); overflow: hidden;
+  }
+  #more-menu .more-item {
+    width: 100%; display: flex; align-items: center; gap: 12px; padding: 0 16px; min-height: 54px;
+    border: none; border-bottom: 1px solid #F2F1EE; background: white; cursor: pointer; text-align: left;
+    font-size: 15px; font-weight: 700; color: #1C1C1E; font-family: inherit;
+  }
+  #more-menu .more-item:last-child { border-bottom: none; }
+  #more-menu .more-item.active { color: #F07C3F; background: #FFF7F2; }
+  #more-menu .more-item svg { width: 20px; height: 20px; flex-shrink: 0; }
+  #more-menu .more-item small { display: block; font-size: 11px; font-weight: 500; color: #6B6862; }
+  #nav-more svg { stroke: #6B7280; }
+  @media (max-width: 899px) {
+    .bottom-nav #nav-sim, .bottom-nav #nav-check, .bottom-nav #nav-settings { display: none; }
+    .bottom-nav-item { font-size: 10px; }
+  }
+  @media (min-width: 900px) {
+    #nav-more, #more-menu { display: none !important; }
+  }
 
   /* ===== ダッシュボード共通グリッド ===== */
   .kpi-grid-3 { display: grid !important; grid-template-columns: 1fr 1fr 1fr !important; gap: 8px; }
@@ -418,9 +443,10 @@
     .kpi-grid-4-flat > div:nth-child(1), .kpi-grid-4-flat > div:nth-child(2) { border-bottom: 1px solid #F2F1EE; }
     /* 日付＋次の予約バッジを縦並びに */
     .dash-date-row { flex-direction: column; align-items: flex-start !important; gap: 12px; }
+    /* 4物件のときは2列×2段にして、物件名を切らずに出す（2026-12-05・前は4列で「フィオーレ…」と切れていた） */
     .dash-next-badges { width: 100%; display: grid !important; grid-template-columns: repeat(var(--next-cols, 3), minmax(0, 1fr)); gap: 6px !important; }
-    .dash-next-badges > div { min-width: 0 !important; padding: 8px 4px !important; }
-    .dash-next-badges > div > div:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .dash-next-badges > div { min-width: 0 !important; padding: 8px 6px !important; }
+    .dash-next-badges > div > div:last-child { white-space: normal; overflow: visible; line-height: 1.3; font-size: 11px !important; color: #6B6862 !important; }
     /* 予約カードのチェックボタンサイズ調整 */
     .dash-chk-btns button, .dash-chk-btns a { min-width: 0 !important; font-size: 11px !important; padding: 6px 4px !important; }
   }
@@ -555,7 +581,6 @@
     <h1>民泊利益シミュレーター</h1>
   </div>
   <div id="header-updated" style="font-size:10px;color:#B0ADA8;text-align:right;flex-shrink:0;line-height:1.4"></div>
-  <button id="logout-btn" onclick="signOut()" title="ログアウト">ログアウト</button>
 </div>
 
 <nav class="bottom-nav">
@@ -587,7 +612,30 @@
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.07 4.93a10 10 0 010 14.14M4.93 4.93a10 10 0 000 14.14"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2"/></svg>
     設定
   </button>
+  <button class="bottom-nav-item" onclick="toggleMoreMenu()" id="nav-more" aria-haspopup="true">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>
+    その他
+  </button>
 </nav>
+
+<!-- 「その他」のメニュー（スマホだけ） -->
+<div id="more-menu" onclick="toggleMoreMenu(false)">
+  <div class="more-backdrop"></div>
+  <div class="more-sheet" onclick="event.stopPropagation()">
+    <button class="more-item" id="more-sim" onclick="toggleMoreMenu(false);showTab('sim')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#8B5CF6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12,6 12,12 16,14"/></svg>
+      <span>試算<small>予約1件ぶんの利益を計算</small></span>
+    </button>
+    <button class="more-item" id="more-check" onclick="toggleMoreMenu(false);showTab('check')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#EC4899" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <span>物件候補<small>新しい物件の収支を試す</small></span>
+    </button>
+    <button class="more-item" id="more-settings" onclick="toggleMoreMenu(false);showTab('settings')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#6B7280" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.07 4.93a10 10 0 010 14.14M4.93 4.93a10 10 0 000 14.14"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2"/></svg>
+      <span>設定<small>費用・バックアップ・ログアウト</small></span>
+    </button>
+  </div>
+</div>
 
 <!-- シミュレーション -->
 <div class="page" id="page-sim">
@@ -687,6 +735,10 @@
 <div class="page" id="page-settings">
   <div class="property-list" id="property-list"></div>
   <button class="btn-add-property" onclick="addProperty()">＋ 物件を追加</button>
+  <!-- ログアウトは右上からここへ移した（「更新」のすぐ隣で押し間違えやすかったため・2026-12-05） -->
+  <div style="margin-top:28px;text-align:center">
+    <button id="logout-btn" onclick="signOut()">ログアウト</button>
+  </div>
   <div class="save-bar">
     <div class="save-bar-inner">
       <button onclick="downloadBackup()" style="padding:12px 14px;font-size:13px;font-weight:700;border-radius:12px;border:1.5px solid #4a7fc1;background:white;color:#4a7fc1;cursor:pointer;flex-shrink:0">💾 バックアップ</button>
@@ -1558,6 +1610,13 @@ function getPropColor(propId) {
 }
 
 // ==================== タブ ====================
+// 下のタブ「その他」のメニューを開く／閉じる（force を渡すとその状態にする）
+function toggleMoreMenu(force) {
+  const m = document.getElementById('more-menu');
+  if (!m) return;
+  m.classList.toggle('open', typeof force === 'boolean' ? force : !m.classList.contains('open'));
+}
+
 function showTab(tab) {
   const tabs = ['sim','bookings','calendar','annual','settings','message','check'];
   if (!tabs.includes(tab)) tab = 'bookings'; // 不正なタブ名はホームへフォールバック（画面消失防止）
@@ -1566,6 +1625,12 @@ function showTab(tab) {
     const navBtn = document.getElementById('nav-' + id);
     if (navBtn) navBtn.classList.toggle('active', id === tab);
   });
+  // 「その他」（スマホ）＝試算・物件候補・設定のどれかを開いているとき
+  const inMore = ['sim','check','settings'].includes(tab);
+  const moreBtn = document.getElementById('nav-more');
+  if (moreBtn) moreBtn.classList.toggle('active', inMore);
+  ['sim','check','settings'].forEach(id => { const el = document.getElementById('more-' + id); if (el) el.classList.toggle('active', id === tab); });
+  toggleMoreMenu(false);
   tabs.forEach(id => {
     document.getElementById('page-' + id).classList.toggle('active', id === tab);
   });
@@ -1763,8 +1828,11 @@ function calcProfit() {
 function toggleEl(btn) {
   btn.classList.toggle('open');
   btn.nextElementSibling.classList.toggle('open');
+  // 文字を入れ替えるのは「内訳を見る／内訳を閉じる」のボタンだけ（ほかの見出し＝年間稼働宿泊数・履歴などは名前をそのまま残す）
   const span = btn.querySelector('span:first-child');
-  span.textContent = btn.classList.contains('open') ? '内訳を閉じる' : '内訳を見る';
+  if (span && /^内訳を(見る|閉じる)$/.test(span.textContent.trim())) {
+    span.textContent = btn.classList.contains('open') ? '内訳を閉じる' : '内訳を見る';
+  }
 }
 
 // ==================== 履歴 ====================
@@ -2195,18 +2263,36 @@ function renderCalendarTab() {
         const hasAlert = formAlert || cleanAlert || garbageAlert || checkinMsgAlert || welcomeMsgAlert || cleaningReminderAlert;
         const borderStyle = hasAlert ? 'border:2px solid #E53935' : 'border:1px solid #f0f0f0';
 
-        const formBg = chk.formDone ? '#dcfce7' : formAlert ? '#FFEBEE' : '#f5f5f5';
-        const formColor = chk.formDone ? '#15803d' : formAlert ? '#D32F2F' : '#999';
-        const formBorder = chk.formDone ? '#16a34a' : formAlert ? '#E53935' : '#ddd';
-        const cleanBg = chk.cleaningDone ? '#e0f2fe' : cleanAlert ? '#FFF3E0' : '#f5f5f5';
-        const cleanColor = chk.cleaningDone ? '#0369a1' : cleanAlert ? '#E65100' : '#999';
-        const cleanBorder = chk.cleaningDone ? '#0284c7' : cleanAlert ? '#f97316' : '#ddd';
         const noStaffSelected = staffOpts.length > 0 && !chk.cleaningStaffName;
 
         // チェックイン前＝あと◯日／今日チェックイン／滞在中／今日チェックアウト／済み
         // （以前はチェックイン後ずっと赤字で「◯日超過」と出ていて、済んだ予約まで警告に見えた・2026-11-12）
         const diffLabel = daysToCI > 0 ? `あと${daysToCI}日` : daysToCI === 0 ? '今日チェックイン' : daysToCO > 0 ? '滞在中' : daysToCO === 0 ? '今日チェックアウト' : '済み';
         const diffColor = daysToCI > 7 ? '#B0ADA8' : daysToCI > 3 ? '#F59E0B' : daysToCI >= 0 ? '#E65100' : daysToCO > 0 ? '#1C9A52' : daysToCO === 0 ? '#E65100' : '#B0ADA8';
+
+        // チェック項目（まだ／済み）。押したときの動きは今までと同じ toggleCheckFromList
+        const _ciDue = daysToCI >= 0 && daysToCI <= 3;
+        const _ckItems = !b.code ? [] : [
+          { f: 'formDone',             icon: '📋', label: '名簿',             short: '名簿',       done: !!chk.formDone,             alert: !!formAlert },
+          { f: 'checkinMsgDone',       icon: '📩', label: 'CI情報', short: 'CI情報',     done: !!chk.checkinMsgDone,       alert: !chk.checkinMsgDone && _ciDue },
+          { f: 'welcomeMsgDone',       icon: '👋', label: 'ウェルカム',       short: 'ウェルカム', done: !!chk.welcomeMsgDone,       alert: !chk.welcomeMsgDone && _ciDue },
+          ...(isEcruProp(getBookingPropId(b)) ? [{ f: 'welcomeBoardDone', icon: '🪧', label: 'ボード更新', short: 'ボード', done: !!chk.welcomeBoardDone, alert: !!boardAlert }] : []),
+          ...(getBookingPropId(b) === 2 ? [{ f: 'garbageDone', icon: '🗑️', label: 'ゴミ依頼', short: 'ゴミ依頼', done: !!chk.garbageDone, alert: !!garbageAlert }] : []),
+          { f: 'cleaningDone',         icon: '🧹', label: noStaffSelected ? '清掃手配（先にスタッフ）' : '清掃手配', short: '清掃手配', done: !!chk.cleaningDone, alert: !!cleanAlert, dim: noStaffSelected },
+          { f: 'cleaningReminderDone', icon: '🧹', label: '清掃直前連絡',     short: '直前連絡',   done: !!chk.cleaningReminderDone, alert: !!cleaningReminderAlert },
+        ];
+        const _ckTodo = _ckItems.filter(it => !it.done);
+        const _ckDone = _ckItems.filter(it => it.done);
+        // 並べ方：1段は3つまで。数が半端でも段ごとの数をそろえる（4→2+2・5→3+2・6→3+3）＝1つだけ横長になる段を作らない（2026-12-05 オーナー「バランス悪い」）
+        const _ckRows = Math.ceil(_ckTodo.length / 3) || 1;
+        const _ckBase = Math.floor(_ckTodo.length / _ckRows), _ckExtra = _ckTodo.length % _ckRows;
+        const _ckSpans = [];
+        for (let r = 0; r < _ckRows; r++) { const n = _ckBase + (r < _ckExtra ? 1 : 0); for (let k = 0; k < n; k++) _ckSpans.push(6 / n); }
+        const _ckTodoHtml = _ckTodo.length === 0 ? '' : `<div style="display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px">${_ckTodo.map((it, i) =>
+          `<button onclick="toggleCheckFromList('${b.code}','${it.f}')" style="grid-column:span ${_ckSpans[i]};min-width:0;min-height:40px;padding:5px 6px;font-size:12px;font-weight:800;line-height:1.3;border-radius:10px;cursor:pointer;box-sizing:border-box;border:${it.alert?'2px solid #E53935':'1.5px solid #C8C5C0'};background:${it.alert?'#FFEBEE':'white'};color:${it.alert?'#C62828':'#444'};opacity:${it.dim?'0.6':'1'}">${it.icon} ${it.label}</button>`).join('')}</div>`;
+        const _ckDoneHtml = _ckDone.length === 0 ? '' : `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:${_ckTodo.length?'8':'0'}px">
+          <span style="font-size:11px;font-weight:700;color:#6B6862;margin-right:2px">済み</span>${_ckDone.map(it =>
+          `<button onclick="toggleCheckFromList('${b.code}','${it.f}')" title="押すと「まだ」に戻ります" style="min-height:30px;padding:3px 8px;font-size:11px;font-weight:700;border-radius:999px;border:1px solid #BFE5CD;background:#F0FBF5;color:#1C7A45;cursor:pointer">✓ ${it.short}</button>`).join('')}</div>`;
 
         const _isBookingCom = b.source === 'booking';
         const _chBadge = _isBookingCom
@@ -2225,25 +2311,16 @@ function renderCalendarTab() {
               <span>🔑 ${fmtDW(b.checkin)}</span><span style="color:#aaa;font-weight:400">→</span><span>🚪 ${fmtDW(coStr)}</span><span style="font-size:11px;font-weight:800;color:#555;background:#F3F1EC;padding:2px 8px;border-radius:999px">${b.nights}泊</span>
             </div>
           </div>
-          ${b.code ? `<!-- 上段（その他）: 名簿 | CI情報 | ウェルカム | 支払通知 | [ボード（ECRU）/ ゴミ依頼（フィオーレ）] -->
-          <!-- 5個目のボタンがある物件だけ5列にする。4列のままだと5個目が次の行に落ちる -->
-          <div style="display:grid;grid-template-columns:${(getBookingPropId(b)===2 || isEcruProp(getBookingPropId(b)))?'repeat(5, 1fr)':'repeat(4, 1fr)'};gap:4px;margin-bottom:4px;align-items:stretch">
-            <button onclick="toggleCheckFromList('${b.code}','formDone')" style="font-size:11px;font-weight:800;padding:7px 4px;border-radius:9px;border:2px solid ${formBorder};cursor:pointer;background:${formBg};color:${formColor};line-height:1.3">📋 ${chk.formDone?'名簿✓済':'名簿'}</button>
-            <button onclick="toggleCheckFromList('${b.code}','checkinMsgDone')" style="font-size:10px;font-weight:800;padding:5px 2px;border-radius:9px;border:2px solid ${chk.checkinMsgDone?'#1565C0':daysToCI>=0&&daysToCI<=3?'#E53935':'#ddd'};cursor:pointer;background:${chk.checkinMsgDone?'#E3F2FD':daysToCI>=0&&daysToCI<=3?'#FFEBEE':'#f9f9f9'};color:${chk.checkinMsgDone?'#1565C0':daysToCI>=0&&daysToCI<=3?'#D32F2F':'#aaa'};line-height:1.3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;box-sizing:border-box"><span>📩</span><span>${chk.checkinMsgDone?'CI情報✓':'CI情報'}</span></button>
-            <button onclick="toggleCheckFromList('${b.code}','welcomeMsgDone')" style="font-size:10px;font-weight:800;padding:5px 2px;border-radius:9px;border:2px solid ${chk.welcomeMsgDone?'#1565C0':daysToCI>=0&&daysToCI<=3?'#E53935':'#ddd'};cursor:pointer;background:${chk.welcomeMsgDone?'#E3F2FD':daysToCI>=0&&daysToCI<=3?'#FFEBEE':'#f9f9f9'};color:${chk.welcomeMsgDone?'#1565C0':daysToCI>=0&&daysToCI<=3?'#D32F2F':'#aaa'};line-height:1.3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;box-sizing:border-box"><span>👋</span><span>${chk.welcomeMsgDone?'WL✓':'ウェルカム'}</span></button>
-            <button onclick="showPaymentStatementModal('${b.code}')" ${!chk.cleaningStaffName?'disabled':''} style="padding:7px 4px;font-size:11px;font-weight:800;border-radius:9px;border:1.5px solid ${chk.cleaningStaffName?'#4a7fc1':'#ddd'};background:${chk.cleaningStaffName?'white':'#f5f5f5'};color:${chk.cleaningStaffName?'#4a7fc1':'#bbb'};cursor:${chk.cleaningStaffName?'pointer':'not-allowed'};display:flex;align-items:center;justify-content:center;gap:3px;box-sizing:border-box"><span>📄</span><span>支払通知</span></button>
-            ${isEcruProp(getBookingPropId(b)) ? `<button onclick="toggleCheckFromList('${b.code}','welcomeBoardDone')" style="padding:7px 4px;font-size:11px;font-weight:800;border-radius:9px;border:2px solid ${chk.welcomeBoardDone?'#6D4C41':boardAlert?'#E53935':'#a1887f'};cursor:pointer;background:${chk.welcomeBoardDone?'#EFEBE9':boardAlert?'#FFEBEE':'#FAFAF9'};color:${chk.welcomeBoardDone?'#4E342E':boardAlert?'#D32F2F':'#8d6e63'};display:flex;align-items:center;justify-content:center;gap:2px;box-sizing:border-box">🪧 ${chk.welcomeBoardDone?'更新済':'ボード'}</button>` : ''}
-            ${getBookingPropId(b) === 2 ? `<button onclick="toggleCheckFromList('${b.code}','garbageDone')" style="padding:7px 4px;font-size:11px;font-weight:800;border-radius:9px;border:2px solid ${chk.garbageDone?'#92400e':garbageAlert?'#E53935':'#d97706'};cursor:pointer;background:${chk.garbageDone?'#fef3c7':garbageAlert?'#FFEBEE':'#fffbeb'};color:${chk.garbageDone?'#78350f':garbageAlert?'#D32F2F':'#b45309'};display:flex;align-items:center;justify-content:center;gap:2px;box-sizing:border-box">🗑️ ${chk.garbageDone?'依頼済':'ゴミ依頼'}</button>` : ''}
-          </div>
-          <!-- 下段: スタッフ▼ | 清掃✓ | 清掃直前連絡 | LINE生成 -->
-          <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:4px">
-            ${staffOpts.length > 0 ? `<select style="font-size:10px;border:1.5px solid ${noStaffSelected?'#f97316':chk.cleaningDone?'#0284c7':'#e8e8e8'};border-radius:9px;padding:4px 2px;background:${noStaffSelected?'#FFF3E0':'white'};color:${noStaffSelected?'#E65100':'#555'};font-weight:${noStaffSelected?'700':'400'};text-align:center;cursor:pointer" onchange="toggleCheckStaffFromList('${b.code}',this.value)">
-              <option value="">${noStaffSelected?'⚠️ 選択':'👤 スタッフ'}</option>
+          ${b.code ? `<!-- 2026-12-05 ボタンの整理：①まだのもの＝大きいボタン（今やる時期のものは赤）②済んだもの＝小さい✓の列（押すと戻せる）③スタッフ・支払通知・LINE生成 -->
+          ${_ckTodoHtml}
+          ${_ckDoneHtml}
+          <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:8px">
+            ${staffOpts.length > 0 ? `<select aria-label="清掃スタッフ" style="font-size:12px;min-height:40px;border:1.5px solid ${noStaffSelected?'#f97316':'#C8C5C0'};border-radius:10px;padding:4px 4px;background:${noStaffSelected?'#FFF3E0':'white'};color:${noStaffSelected?'#E65100':'#333'};font-weight:700;text-align:center;cursor:pointer;min-width:0" onchange="toggleCheckStaffFromList('${b.code}',this.value)">
+              <option value="">${noStaffSelected?'⚠️ スタッフを選ぶ':'👤 スタッフ'}</option>
               ${staffOpts.map(s => `<option value="${escHtml(s.name)}" ${chk.cleaningStaffName===s.name?'selected':''}>${escHtml(s.name)}${s.retired?'（退職）':''}</option>`).join('')}
-            </select>` : `<div style="border-radius:9px;border:1.5px solid #e8e8e8;padding:4px 2px;font-size:10px;color:#bbb;text-align:center;display:flex;align-items:center;justify-content:center">👤 −</div>`}
-            <button onclick="toggleCheckFromList('${b.code}','cleaningDone')" style="font-size:11px;font-weight:800;padding:7px 4px;border-radius:9px;border:2px solid ${noStaffSelected?'#ddd':cleanBorder};cursor:${noStaffSelected?'not-allowed':'pointer'};background:${noStaffSelected?'#f5f5f5':cleanBg};color:${noStaffSelected?'#bbb':cleanColor};opacity:${noStaffSelected?'0.5':'1'};line-height:1.3">🧹 ${chk.cleaningDone?'清掃✓済':noStaffSelected?'先に選択':'清掃'}</button>
-            <button onclick="toggleCheckFromList('${b.code}','cleaningReminderDone')" style="padding:7px 4px;font-size:11px;font-weight:800;border-radius:9px;border:2px solid ${chk.cleaningReminderDone?'#92400e':cleaningReminderAlert?'#E53935':'#FF6D00'};background:${chk.cleaningReminderDone?'#fef3c7':cleaningReminderAlert?'#FFEBEE':'#fff8f0'};color:${chk.cleaningReminderDone?'#78350f':cleaningReminderAlert?'#D32F2F':'#b34400'};cursor:pointer;display:flex;align-items:center;justify-content:center;gap:3px;box-sizing:border-box"><span>🧹</span><span>${chk.cleaningReminderDone?'直前✓済':'清掃直前連絡'}</span></button>
-            <button onclick="showLineTypeModal('${b.code}')" style="padding:7px 4px;font-size:11px;font-weight:800;border-radius:9px;border:2px solid #00B900;background:white;color:#00B900;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:3px;box-sizing:border-box"><span>📱</span><span>LINE生成</span></button>
+            </select>` : `<div style="border-radius:10px;border:1.5px solid #e8e8e8;min-height:40px;font-size:12px;color:#999;text-align:center;display:flex;align-items:center;justify-content:center">👤 −</div>`}
+            <button onclick="showPaymentStatementModal('${b.code}')" ${!chk.cleaningStaffName?'disabled':''} style="min-height:40px;padding:4px;font-size:12px;font-weight:800;border-radius:10px;border:1.5px solid ${chk.cleaningStaffName?'#4a7fc1':'#ddd'};background:${chk.cleaningStaffName?'white':'#f5f5f5'};color:${chk.cleaningStaffName?'#4a7fc1':'#999'};cursor:${chk.cleaningStaffName?'pointer':'not-allowed'};display:flex;align-items:center;justify-content:center;gap:3px;box-sizing:border-box"><span>📄</span><span>支払通知</span></button>
+            <button onclick="showLineTypeModal('${b.code}')" style="min-height:40px;padding:4px;font-size:12px;font-weight:800;border-radius:10px;border:1.5px solid #00A000;background:white;color:#008A00;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:3px;box-sizing:border-box"><span>📱</span><span>LINE生成</span></button>
           </div>
           <div style="margin-top:8px;border-top:1px solid #f0f0f0;padding-top:6px">
             <button onclick="toggleCostPanel('${b.code}', this)" style="width:100%;display:flex;align-items:center;gap:5px;background:none;border:none;padding:2px 0;cursor:pointer;text-align:left">
@@ -3126,81 +3203,71 @@ function toggleRecPL(id) {
 function renderProfitChart(monthlyStats, monthlyTarget) {
   const profits = monthlyStats.map(m => m ? m.profit : null);
   const validP = profits.filter(p => p !== null);
-  if (validP.length === 0) return '<div style="text-align:center;color:#ccc;padding:20px;font-size:13px">データなし</div>';
+  if (validP.length === 0) return '<div style="text-align:center;color:#999;padding:20px;font-size:13px">データなし</div>';
   // 目標ラインは複数本に対応（数値1つ、または {value,label,color} の配列）
   const targets = (Array.isArray(monthlyTarget) ? monthlyTarget : [{ value: monthlyTarget, label: '', color: '#ff9800' }])
     .filter(t => t && typeof t.value === 'number' && t.value > 0);
-  const maxAbs = Math.max(...validP.map(Math.abs), ...targets.map(t => t.value), 1);
-  const W = 300, H = 195;
-  const barW = (W / 12) * 0.58;
-  const labelH = 32; // 金額＋利益率の2行分の上部余白
-  const footH = 16; // 月ラベル用の下部余白
-  const chartH = H - labelH - footH;
-  const baseline = labelH + chartH * 0.62;
-  // 棒の上の数字は「万」を付けない（となりの月と重なるため・単位は凡例に書く）
-  const fmtBar = n => (n < 0 ? '▲' : '') + (Math.abs(n)/10000).toFixed(1);
+  // 目盛りは黒字側と赤字側で同じ（2026-12-05：前は黒字と赤字で縮尺が違い、来月以降の赤い棒が大きく出て実績の棒がつぶれていた）。
+  // 0の線の位置は、いちばん大きい黒字と、いちばん大きい赤字の割合で決める
+  const maxPos = Math.max(...validP.filter(p => p > 0), ...targets.map(t => t.value), 1);
+  const maxNeg = Math.max(...validP.filter(p => p < 0).map(p => -p), 0);
+  const W = 300, H = 200;
+  const barW = (W / 12) * 0.62;
+  const labelH = 14;                 // 棒の上の金額1行ぶん
+  const negLabelH = maxNeg > 0 ? 12 : 0; // 赤字の棒の下の金額1行ぶん
+  const footH = 16;                  // 月の数字
+  const chartH = H - labelH - negLabelH - footH;
+  const scale = chartH / (maxPos + maxNeg);
+  const baseline = labelH + maxPos * scale;
+  // 棒の数字は金額だけ（万円）。利益率は下の「月ごと」の表に出す（となりの月や目標の文字と重なるため・2026-12-05）
+  // 赤字で10万以上のときは小数を出さない（▲37.1 と ▲32.6 がとなり同士で重なるため）
+  const fmtBar = n => { const a = Math.abs(n) / 10000; if (a < 0.05) return '0.0'; return n < 0 ? '▲' + (a >= 10 ? Math.round(a) : a.toFixed(1)) : a.toFixed(1); };
 
   let svgBars = '';
   profits.forEach((p, i) => {
     if (p === null) return;
     const cx = (W / 12) * (i + 0.5);
-    const maxBarH = p >= 0 ? baseline - labelH - 2 : H - footH - baseline - 2;
-    const bh = Math.max(Math.abs(p) / maxAbs * maxBarH, 3);
+    const bh = Math.max(Math.abs(p) * scale, 2);
     const y = p >= 0 ? baseline - bh : baseline;
     // 来月以降＝予約途中の月は、うすい色・点線のふちで描く（今月までの成績と見分けるため・2026-11-13）
     const fut = !!(monthlyStats[i] && monthlyStats[i].isFuture);
     const fill = fut ? (p >= 0 ? '#DDEFDE' : '#FBE0DF') : (p >= 0 ? '#4caf50' : '#ef5350');
     svgBars += '<rect x="'+(cx - barW/2).toFixed(1)+'" y="'+y.toFixed(1)+'" width="'+barW.toFixed(1)+'" height="'+bh.toFixed(1)+'" fill="'+fill+'" rx="2"'+(fut ? ' stroke="'+(p >= 0 ? '#81C784' : '#E57373')+'" stroke-width="1" stroke-dasharray="3 2"' : '')+'/>';
-    // 金額＋利益率を2行で併記
-    const ms = monthlyStats[i];
-    const margin = (ms && ms.revenue > 0) ? Math.round(p / ms.revenue * 100) : null;
-    const marginText = (margin !== null && !fut) ? (margin<0?'▲':'')+Math.abs(margin)+'%' : '';
-    const anchor = cx < 30 ? 'start' : cx > W - 30 ? 'end' : 'middle';
-    const lx = anchor === 'start' ? (cx - barW/2).toFixed(1) : anchor === 'end' ? (cx + barW/2).toFixed(1) : cx.toFixed(1);
-    const labelText = fmtBar(p);
-    if (p >= 0) {
-      const lyAmount = (baseline - bh - 13).toFixed(1);
-      const lyMargin = (baseline - bh - 3).toFixed(1);
-      svgBars += '<text x="'+lx+'" y="'+lyAmount+'" text-anchor="'+anchor+'" font-size="9" font-weight="800" fill="'+(fut ? '#9e9e9e' : '#2e7d32')+'" stroke="white" stroke-width="2.5" paint-order="stroke">'+labelText+'</text>';
-      if (marginText) svgBars += '<text x="'+lx+'" y="'+lyMargin+'" text-anchor="'+anchor+'" font-size="9" font-weight="700" fill="#7c3aed" stroke="white" stroke-width="2" paint-order="stroke">'+marginText+'</text>';
-    } else {
-      const lyAmount = (baseline + Math.max(bh, 4) + 9).toFixed(1);
-      const lyMargin = (baseline + Math.max(bh, 4) + 19).toFixed(1);
-      svgBars += '<text x="'+lx+'" y="'+lyAmount+'" text-anchor="'+anchor+'" font-size="9" font-weight="800" fill="'+(fut ? '#9e9e9e' : '#c62828')+'" stroke="white" stroke-width="2.5" paint-order="stroke">'+labelText+'</text>';
-      if (marginText) svgBars += '<text x="'+lx+'" y="'+lyMargin+'" text-anchor="'+anchor+'" font-size="9" font-weight="700" fill="#7c3aed" stroke="white" stroke-width="2" paint-order="stroke">'+marginText+'</text>';
-    }
+    const ly = p >= 0 ? (baseline - bh - 3.5) : (baseline + bh + 9.5);
+    const color = fut ? '#757575' : (p >= 0 ? '#2e7d32' : '#c62828');
+    svgBars += '<text x="'+cx.toFixed(1)+'" y="'+ly.toFixed(1)+'" text-anchor="middle" font-size="10" font-weight="800" fill="'+color+'" stroke="white" stroke-width="2.5" paint-order="stroke">'+fmtBar(p)+'</text>';
   });
-
-  const svgLine = ''; // 折れ線は廃止（金額の下に括弧で併記）
 
   const fyOrder = [4,5,6,7,8,9,10,11,12,1,2,3];
   const labels = monthlyStats.map((m, i) => {
     const cx = ((W/12) * (i + 0.5)).toFixed(1);
     const label = m ? m.month : fyOrder[i];
-    return '<text x="'+cx+'" y="'+(H - 2)+'" text-anchor="middle" font-size="8" fill="#bbb">'+label+'</text>';
+    return '<text x="'+cx+'" y="'+(H - 3)+'" text-anchor="middle" font-size="9.5" fill="#777">'+label+'</text>';
   }).join('');
 
-  let targetLineHtml = '';
-  let targetTextHtml = ''; // 目標の文字は棒より後に描く（棒の下に隠れないように）
-  {
-    const maxPosBarH = baseline - labelH - 2;
-    const fmtT = n => n >= 10000 ? '¥'+(n/10000).toFixed(1)+'万/月' : '¥'+n.toLocaleString('ja-JP')+'/月';
-    targetLineHtml = targets.slice().sort((a, b) => a.value - b.value).map(t => {
-      const ty = (baseline - t.value / maxAbs * maxPosBarH).toFixed(1);
-      targetTextHtml += '<text x="'+(W-2)+'" y="'+(parseFloat(ty)-3)+'" text-anchor="end" font-size="7.5" font-weight="700" fill="'+t.color+'" stroke="white" stroke-width="2" paint-order="stroke">目標 '+fmtT(t.value)+t.label+'</text>';
-      return '<line x1="0" y1="'+ty+'" x2="'+W+'" y2="'+ty+'" stroke="'+t.color+'" stroke-width="1.5" stroke-dasharray="4 3"/>';
-    }).join('');
-  }
+  // 目標の線。文字はグラフの中に書かず、下の説明に出す（棒の数字と重なるため・2026-12-05）
+  const fmtT = n => n >= 10000 ? '¥'+(n/10000).toFixed(1)+'万/月' : '¥'+n.toLocaleString('ja-JP')+'/月';
+  const sortedTargets = targets.slice().sort((a, b) => b.value - a.value);
+  const targetLineHtml = sortedTargets.map(t => {
+    const ty = (baseline - t.value * scale).toFixed(1);
+    return '<line x1="0" y1="'+ty+'" x2="'+W+'" y2="'+ty+'" stroke="'+t.color+'" stroke-width="1.5" stroke-dasharray="4 3"/>';
+  }).join('');
+  const legendItem = 'display:inline-flex;align-items:center;gap:5px';
+  const targetLegend = sortedTargets.map(t =>
+    '<div style="'+legendItem+'"><span style="display:inline-block;width:18px;border-top:2px dashed '+t.color+'"></span><span>目標 <strong style="color:#444">'+fmtT(t.value)+'</strong>'+(t.label||'')+'</span></div>'
+  ).join('');
 
-  return '<div style="display:flex;align-items:center;gap:12px;margin-bottom:6px;font-size:10px;color:#888;flex-wrap:wrap">'
-    + '<span style="display:inline-flex;align-items:center;gap:4px"><span style="display:inline-block;width:10px;height:8px;background:#4caf50;border-radius:1px"></span>利益（万円）</span>'
-    + '<span style="color:#7c3aed;font-weight:700">紫の％＝利益率</span>'
-    + (monthlyStats.some(m => m && m.isFuture) ? '<span style="display:inline-flex;align-items:center;gap:4px"><span style="display:inline-block;width:10px;height:8px;background:#F3F3F3;border:1px dashed #AAA;border-radius:1px;box-sizing:border-box"></span>うすい色＝来月以降（予約途中）</span>' : '')
+  return '<div style="display:flex;align-items:center;gap:12px;margin-bottom:8px;font-size:11px;color:#6B6862;flex-wrap:wrap">'
+    + '<span style="'+legendItem+'"><span style="display:inline-block;width:10px;height:9px;background:#4caf50;border-radius:1px"></span>黒字</span>'
+    + '<span style="'+legendItem+'"><span style="display:inline-block;width:10px;height:9px;background:#ef5350;border-radius:1px"></span>赤字</span>'
+    + (monthlyStats.some(m => m && m.isFuture) ? '<span style="'+legendItem+'"><span style="display:inline-block;width:10px;height:9px;background:#F3F3F3;border:1px dashed #AAA;border-radius:1px;box-sizing:border-box"></span>うすい色＝来月以降（予約途中）</span>' : '')
+    + '<span style="margin-left:auto">単位：万円</span>'
     + '</div>'
     + '<svg viewBox="0 0 '+W+' '+H+'" width="100%" style="display:block">'
-    + '<line x1="0" y1="'+baseline+'" x2="'+W+'" y2="'+baseline+'" stroke="#eee" stroke-width="1.5"/>'
-    + targetLineHtml + svgBars + svgLine + targetTextHtml + labels
-    + '</svg>';
+    + '<line x1="0" y1="'+baseline.toFixed(1)+'" x2="'+W+'" y2="'+baseline.toFixed(1)+'" stroke="#DDD" stroke-width="1.5"/>'
+    + targetLineHtml + svgBars + labels
+    + '</svg>'
+    + (targetLegend ? '<div style="display:flex;flex-direction:column;gap:3px;margin-top:6px;font-size:11px;color:#6B6862">'+targetLegend+'</div>' : '');
 }
 
 // ADR月別推移グラフ（受取ADR=実線オレンジ / ゲスト支払ADR=破線グレー）
@@ -3252,7 +3319,7 @@ function renderADRChart(monthlyStats) {
     + '<span style="display:inline-flex;align-items:center;gap:4px"><span style="display:inline-block;width:12px;height:2px;background:#F07C3F"></span>受取ADR</span>'
     + '<span style="display:inline-flex;align-items:center;gap:4px"><span style="display:inline-block;width:12px;height:2px;background:#B0ADA8;border-top:1px dashed #B0ADA8"></span>ゲスト支払ADR</span>'
     + '<span style="display:inline-flex;align-items:center;gap:4px"><span style="display:inline-block;width:12px;height:2px;background:#1C9A52"></span>RevPAR</span>'
-    + '<span style="color:#C8C5C0">（円/泊・マンスリー込み・泊まった日の月で集計・数字は受取ADR）</span>'
+    + '<span style="color:#8A8780;flex-basis:100%">数字は受取ADR（円/泊・マンスリー込み・泊まった日の月で集計）</span>'
     + '</div>'
     + '<svg viewBox="0 0 '+W+' '+H+'" width="100%" style="display:block">'
     + '<path d="'+guestL.d+'" fill="none" stroke="#B0ADA8" stroke-width="1.5" stroke-dasharray="4 3"/>'
@@ -4619,7 +4686,7 @@ function renderDashboard() {
         <div style="font-size:24px;font-weight:900;color:#1C1C1E;line-height:1">${now.getMonth()+1}月${now.getDate()}日</div>
         <div style="font-size:13px;color:#B0ADA8;margin-top:3px">${now.getFullYear()}年（${dayNames[now.getDay()]}）</div>
       </div>
-      <div class="dash-next-badges" style="display:flex;gap:8px;--next-cols:${Math.min(Math.max(nextPerProp.length, 1), 4)}">${nextBadges}</div>
+      <div class="dash-next-badges" style="display:flex;gap:8px;--next-cols:${nextPerProp.length >= 4 ? 2 : Math.max(nextPerProp.length, 1)}">${nextBadges}</div>
     </div>
     ${fyBooksAll.length > 0 ? `
     <div onclick="showTab('annual')" style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;padding:10px 12px;border-top:1px solid #F2F1EE;background:#F9F8F6;border-radius:10px;cursor:pointer">
@@ -5071,6 +5138,67 @@ function toggleCheckForDash(code, field) {
   renderDashboard();
 }
 
+// 年度の稼働率（今月まで）。ホームと同じ数え方：物件×月ごとに、その月に実際に泊まった泊数÷その月の日数。
+// マンスリーも入れる・月またぎは泊まった月・泊まりが1泊もない物件×月（開業前など）は分母に入れない
+function calcOccRateFY(fy, propIds) {
+  const now = new Date(); const ty = now.getFullYear(), tm = now.getMonth() + 1;
+  const stay = getAllBookings().filter(b => b.checkin && b.revenue && b.revenue !== 0 && b.nights);
+  let booked = 0, avail = 0;
+  for (let i = 0; i < 12; i++) {
+    const mo = ((4 - 1 + i) % 12) + 1;
+    const yr = mo >= 4 ? fy : fy + 1;
+    if ((yr > ty) || (yr === ty && mo > tm)) continue;
+    properties.forEach(p => {
+      if (propIds && !propIds.some(id => String(id) === String(p.id))) return;
+      if (!isPropertyOperating(p, yr, mo)) return;
+      const n = getStayMonthStats(stay.filter(b => getBookingPropId(b) === p.id), yr, mo).nights;
+      if (n === 0) return;
+      avail += getDaysInMonth(yr, mo); booked += n;
+    });
+  }
+  return { booked, avail, rate: avail > 0 ? Math.min(Math.round(booked / avail * 100), 100) : null };
+}
+
+// 実績タブの上の絞り込み（読み込み1行・年度1行・物件1行・月1行）。selMonth＝選んでいる月（全期間なら null）
+function _annualNavHtml(selMonth, fiscalYears, validMonths) {
+  fiscalYears = fiscalYears || window._annualFiscalYears || [currentAnnualYear];
+  validMonths = validMonths || window._annualValidMonths || [];
+  const fyMonthOrder = [4,5,6,7,8,9,10,11,12,1,2,3];
+  const idx = fiscalYears.indexOf(currentAnnualYear);
+  const prevY = idx > 0 ? fiscalYears[idx - 1] : null;
+  const nextY = (idx >= 0 && idx < fiscalYears.length - 1) ? fiscalYears[idx + 1] : null;
+  const arrow = (y, ch) => `<button ${y===null?'disabled':''} onclick="currentAnnualYear=${y};annualSelectedMonth=null;renderAnnual()" aria-label="${ch==='‹'?'前の年度':'次の年度'}" style="width:44px;height:40px;border:none;background:none;font-size:22px;font-weight:700;color:${y===null?'#DDD':'#F07C3F'};cursor:${y===null?'default':'pointer'}">${ch}</button>`;
+  const upd = fmtUpdatedAt('airbnb');
+  let h = `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;padding:0 2px">
+    <div style="font-size:11px;color:#6B6862;min-width:0">予約 ${airbnbBookings.length + bookingComBookings.length}件（Airbnb ${airbnbBookings.length}・B.com ${bookingComBookings.length}）${upd ? '<br>更新 '+upd : ''}</div>
+    <div style="display:flex;gap:6px;flex-shrink:0">
+      <button onclick="document.getElementById('csv-input').click()" style="font-size:12px;color:#F07C3F;background:white;border:1.5px solid #F07C3F;cursor:pointer;font-weight:700;padding:7px 10px;border-radius:8px;min-height:34px">↺ Airbnb</button>
+      <button onclick="document.getElementById('forecast-input').click()" title="PriceLabs予測 ${fmtUpdatedAt('forecast')}" style="font-size:12px;color:#7b1fa2;background:white;border:1.5px solid #7b1fa2;cursor:pointer;font-weight:700;padding:7px 10px;border-radius:8px;min-height:34px">📈 予測</button>
+    </div>
+    <input type="file" id="csv-input" accept=".csv" style="display:none" onchange="handleCSVFile(this)">
+    <input type="file" id="forecast-input" accept=".xlsx" style="display:none" onchange="handleForecastFile(this)">
+  </div>`;
+  h += `<div style="display:flex;align-items:center;justify-content:space-between;background:white;border-radius:12px;box-shadow:0 1px 3px rgba(0,0,0,.06);margin-bottom:8px">
+    ${arrow(prevY, '‹')}
+    <div style="font-size:15px;font-weight:800;color:#1C1C1E">${currentAnnualYear}年度 <span style="font-size:11px;font-weight:500;color:#6B6862">${currentAnnualYear}/4〜${currentAnnualYear+1}/3</span></div>
+    ${arrow(nextY, '›')}
+  </div>`;
+  h += `<div class="prop-filter">
+    <button class="prop-filter-btn${annualPropFilter==='all'?' active':''}" onclick="annualPropFilter='all';renderAnnual()">全物件</button>
+    ${properties.map(p => `<button class="prop-filter-btn${annualPropFilter===String(p.id)?' active':''}" onclick="annualPropFilter='${p.id}';renderAnnual()">${escHtml(p.name)}</button>`).join('')}
+  </div>`;
+  h += `<div class="prop-filter">
+    <button class="prop-filter-btn${selMonth?'':' active'}" onclick="annualSelectedMonth=null;renderAnnual()">全期間</button>
+    ${fyMonthOrder.map(m => {
+      const mYear = m >= 4 ? currentAnnualYear : currentAnnualYear + 1;
+      if (!validMonths.some(v => v.month === m)) return '';
+      const isA = selMonth === m;
+      return `<button class="prop-filter-btn" id="an-mbtn-${m}" onclick="annualSelectedMonth={year:${mYear},month:${m}};renderAnnual()" style="${isA?'background:#F07C3F;color:white;border-color:#F07C3F':''}">${m}月</button>`;
+    }).join('')}
+  </div>`;
+  return h;
+}
+
 function renderAnnual() {
   const content = document.getElementById('annual-content');
   const fmt = n => n.toLocaleString('ja-JP');
@@ -5228,6 +5356,7 @@ function renderAnnual() {
   const { yearBooks, yearBooksAllProps, monthlyStats } = _calcFiscalYear(currentAnnualYear);
 
   const validMonths = monthlyStats.filter(Boolean);
+  window._annualFiscalYears = fiscalYears; window._annualValidMonths = validMonths;
   // 月の予約一覧は「その月に泊まりがある予約」を日割りの金額で出す（月の合計と行の合計をそろえる・2026-11-25）
   const _revBooksView = _annualAllBooks.filter(b => {
     if (!b.checkin || !b.revenue || b.revenue === 0) return false;
@@ -5250,23 +5379,8 @@ function renderAnnual() {
     const occRate = ms ? ms.occRate : 0;
 
     let mhtml = '';
-    // 年タブ
-    if (fiscalYears.length > 1) {
-      mhtml += `<div class="year-tabs">${fiscalYears.map(y => `<button class="year-tab${y===currentAnnualYear?' active':''}" onclick="currentAnnualYear=${y};annualSelectedMonth=null;renderAnnual()">${y}年度</button>`).join('')}</div>`;
-    }
-    // 物件フィルター
-    mhtml += `<div class="prop-filter prop-wrap"><button class="prop-filter-btn${annualPropFilter==='all'?' active':''}" onclick="annualPropFilter='all';renderAnnual()">全物件</button>${properties.map(p=>`<button class="prop-filter-btn${annualPropFilter===String(p.id)?' active':''}" onclick="annualPropFilter='${p.id}';renderAnnual()">${p.name}</button>`).join('')}</div>`;
-    // 月ナビ
-    mhtml += `<div style="display:flex;gap:6px;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:4px;margin-bottom:10px">
-      <button class="prop-filter-btn" onclick="annualSelectedMonth=null;renderAnnual()" style="background:#F2F1EE;border-color:#E8E6E1;color:#666">← 全期間</button>
-      ${fyMonthOrder.map(m => {
-        const mYear = m >= 4 ? currentAnnualYear : currentAnnualYear + 1;
-        const hasDat = validMonths.some(v => v.month === m);
-        if (!hasDat) return '';
-        const isA = annualSelectedMonth?.month === m;
-        return `<button class="prop-filter-btn${isA?' active':''}" onclick="annualSelectedMonth={year:${mYear},month:${m}};renderAnnual()" style="${isA?'background:#F07C3F;color:white;border-color:#F07C3F':''}">${m}月</button>`;
-      }).join('')}
-    </div>`;
+    // 絞り込み（全期間の画面と同じ帯）
+    mhtml += _annualNavHtml(sM, fiscalYears, validMonths);
 
     // 月サマリーカード
     if (ms) {
@@ -5299,7 +5413,7 @@ function renderAnnual() {
             <div style="font-size:10px;color:#C8C5C0;margin-top:2px">利益÷受取</div>
           </div>
         </div>
-        <div style="display:flex;gap:12px;padding-top:8px;font-size:11px;color:#C8C5C0;flex-wrap:wrap">
+        <div style="display:flex;gap:6px 12px;padding-top:10px;font-size:12px;color:#6B6862;flex-wrap:wrap">
           <span>固定費 ${fmtShort(ms.monthFixedCosts)}円${ms.isActual?' <span style="color:#1C9A52;font-weight:700">[実費]</span>':''}</span>
           <span>変動費 ${fmtShort(ms.varCosts)}円</span>
           ${(() => { const a = adrPair(ms.adrRev, ms.nights); return a.host>0 ? `<span>ADR 受取¥${fmt(a.host)} / ゲスト¥${fmt(a.guest)}（/泊）</span>` : ''; })()}
@@ -5308,6 +5422,10 @@ function renderAnnual() {
           ${(ms.leadCnt>0||ms.leadCntL>0) ? `<span>リードタイム ${ms.leadCnt>0?'短期'+Math.round(ms.leadSum/ms.leadCnt)+'日':''}${ms.leadCnt>0&&ms.leadCntL>0?' / ':''}${ms.leadCntL>0?'長期'+Math.round(ms.leadSumL/ms.leadCntL)+'日':''}</span>` : ''}
           ${(ms.revAirbnb+ms.revBooking)>0 ? `<span>Airbnb ${Math.round(ms.revAirbnb/(ms.revAirbnb+ms.revBooking)*100)}% / B.com ${100-Math.round(ms.revAirbnb/(ms.revAirbnb+ms.revBooking)*100)}%</span>` : ''}
         </div>
+        ${(!ms.isFuture && (ms.operatingProps||[]).length > 0) ? `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:12px;padding-top:12px;border-top:1px solid #F2F1EE">
+          <span style="font-size:12px;font-weight:700;color:#6B6862">実費の入力</span>
+          ${(ms.operatingProps||[]).map(p => { const has = hasActualCosts(p.id, ms.year, ms.month); return `<button onclick="showActualCostModal(${ms.year},${ms.month},${p.id})" style="font-size:12px;min-height:36px;padding:6px 10px;border-radius:8px;border:1.5px solid ${has?'#1C9A52':'#B0ADA8'};background:${has?'#e8f5e9':'white'};color:${has?'#1C9A52':'#555'};cursor:pointer;font-weight:700;white-space:nowrap">${has?'✓ ':'✏️ '}${escHtml(p.name)}</button>`; }).join('')}
+        </div>` : ''}
       </div>`;
     }
 
@@ -5414,12 +5532,15 @@ function renderAnnual() {
         if (!firstMonth) firstMonth = { year: ms.year, month: ms.month };
       });
     }
-    return { propCount: targetProps.length, initialTotal, revenue, profit, net: profit - initialTotal, firstMonth };
+    return { propCount: targetProps.length, initialTotal, revenue, profit, net: profit - initialTotal, firstMonth, firstFY, todayFY };
   })();
 
   const sumMonths = validMonths.filter(v => !v.isFuture);
   const futureMonths = validMonths.filter(v => v.isFuture);
-  const futureBookings = futureMonths.reduce((s, m) => s + m.bookings, 0);
+  // 件数も金額と同じく「来月以降に泊まる分がある予約」で数える（ホームと同じ数え方。チェックインの月で数えると、月またぎの予約で「0件・受取22万円」のように食い違う）
+  const _futureSet = new Set();
+  futureMonths.forEach(m => getMonthProrated(_revBooksView, m.year, m.month).items.forEach(it => _futureSet.add(it.b)));
+  const futureBookings = _futureSet.size;
   const futureRevenue = futureMonths.reduce((s, m) => s + m.revenue, 0);
   const lastSumMonth = sumMonths.length > 0 ? sumMonths[sumMonths.length - 1] : null;
   const totalRevenue = sumMonths.reduce((s, m) => s + m.revenue, 0);
@@ -5457,47 +5578,9 @@ function renderAnnual() {
 
   let html = '';
 
-  // ヘッダー
-  html += `<div class="card" style="display:flex;justify-content:space-between;align-items:center;padding:11px 14px;gap:8px">
-    <div style="flex:1;min-width:0">
-      <div style="font-size:13px;font-weight:700;color:#555">${airbnbBookings.length}件（Airbnb）+ ${bookingComBookings.length}件（B.com）読み込み済み</div>
-      <div style="font-size:10px;color:#aaa;margin-top:1px">売上・利益は泊まった月に日割り（件数・平均泊数はチェックインの月）　${currentAnnualYear}年度（${currentAnnualYear}/4〜${currentAnnualYear+1}/3）</div>
-    </div>
-    <div style="display:flex;gap:6px;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end">
-      <div style="display:flex;flex-direction:column;align-items:center;gap:1px">
-        <button onclick="document.getElementById('csv-input').click()" style="font-size:11px;color:#F07C3F;background:none;border:1.5px solid #F07C3F;cursor:pointer;font-weight:700;padding:5px 10px;border-radius:8px">↺ Airbnb</button>
-        <span style="font-size:11px;color:#bbb">${fmtUpdatedAt('airbnb')}</span>
-      </div>
-      <div style="display:flex;flex-direction:column;align-items:center;gap:1px">
-        <button onclick="document.getElementById('forecast-input').click()" style="font-size:11px;color:#7b1fa2;background:none;border:1.5px solid #7b1fa2;cursor:pointer;font-weight:700;padding:5px 10px;border-radius:8px">📈 予測</button>
-        <span style="font-size:11px;color:#bbb">${fmtUpdatedAt('forecast')}</span>
-      </div>
-    </div>
-    <input type="file" id="csv-input" accept=".csv" style="display:none" onchange="handleCSVFile(this)">
-    <input type="file" id="forecast-input" accept=".xlsx" style="display:none" onchange="handleForecastFile(this)">
-  </div>`;
-
-  // 年タブ
-  if (fiscalYears.length > 1) {
-    html += `<div class="year-tabs">${fiscalYears.map(y => `<button class="year-tab${y===currentAnnualYear?' active':''}" onclick="currentAnnualYear=${y};renderAnnual()">${y}年度</button>`).join('')}</div>`;
-  }
-
-  // 物件フィルター
-  html += `<div class="prop-filter prop-wrap">
-    <button class="prop-filter-btn${annualPropFilter==='all'?' active':''}" onclick="annualPropFilter='all';renderAnnual()">全物件</button>
-    ${properties.map(p => `<button class="prop-filter-btn${annualPropFilter===String(p.id)?' active':''}" onclick="annualPropFilter='${p.id}';renderAnnual()">${p.name}</button>`).join('')}
-  </div>`;
-
-  // 月ナビ（年間ビュー用）
-  html += `<div style="display:flex;gap:6px;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:4px;margin-bottom:10px">
-    <button class="prop-filter-btn active" style="background:#1C1C1E;color:white;border-color:#1C1C1E">全期間</button>
-    ${fyMonthOrder.map(m => {
-      const mYear = m >= 4 ? currentAnnualYear : currentAnnualYear + 1;
-      const hasDat = validMonths.some(v => v.month === m);
-      if (!hasDat) return '';
-      return `<button class="prop-filter-btn" onclick="annualSelectedMonth={year:${mYear},month:${m}};renderAnnual()">${m}月</button>`;
-    }).join('')}
-  </div>`;
+  // ===== 2026-12-05 見せ方の作り直し（計算は変えていない） =====
+  // 読み込み・年度・物件・月の絞り込み（全期間の画面と月の画面で同じもの）
+  html += _annualNavHtml(null);
 
   // KPI期間ラベル（会計年度ベース）
   const hasFutureBooks = yearBooks.some(b => {
@@ -5508,106 +5591,102 @@ function renderAnnual() {
     ? (lastSumMonth ? `${currentAnnualYear}/4〜${lastSumMonth.year}/${lastSumMonth.month}（今月まで）` : `今月まで（まだ始まっていません）`)
     : (hasFutureBooks ? `確定予約含む ${currentAnnualYear}/4〜${currentAnnualYear+1}/3` : `実績ベース ${currentAnnualYear}/4〜${todayY}/${todayM}`);
 
-  // KPIカード（最優先表示）
+  // 稼働率（年度・今月まで）＝ホームと同じ数え方
+  const _occOf = pids => calcOccRateFY(currentAnnualYear, pids);
+  const _filterPids = annualPropFilter === 'all' ? properties.map(p => p.id) : properties.filter(p => String(p.id) === String(annualPropFilter)).map(p => p.id);
+  const occFY = _occOf(_filterPids);
+
+  // まとめ（大きい数字は4つだけ。細かい数字は「くわしい数字」にたたむ）
   const totalGuestPayment = getGuestPayment(totalRevenue);
+  const _big = "font-family:'Inter',sans-serif;font-size:22px;font-weight:900;line-height:1.15";
+  const _tile = 'border-radius:12px;padding:11px 13px';
+  const _lab = 'font-size:12px;font-weight:700;color:#6B6862;margin-bottom:3px';
+  const _drow = (label, val) => `<div style="display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid #F2F1EE;font-size:13px"><span style="color:#6B6862;flex-shrink:0">${label}</span><span style="font-weight:700;color:#1C1C1E;text-align:right">${val}</span></div>`;
   html += `
   <div class="card" style="margin-bottom:10px">
-    <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px">
-      <div style="font-size:11px;font-weight:700;color:#B0ADA8;letter-spacing:.06em">${currentAnnualYear}年度 収支サマリー</div>
-      <div style="font-size:10px;color:#C8C5C0">${kpiPeriodLabel}</div>
+    <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+      <div style="font-size:13px;font-weight:800;color:#1C1C1E">${currentAnnualYear}年度のまとめ</div>
+      <div style="font-size:11px;color:#8A8780">${kpiPeriodLabel}</div>
     </div>
-    <div class="kpi-grid-4" style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:8px;margin-bottom:10px">
-      <div style="background:#F9F8F6;border-radius:10px;padding:10px 12px">
-        <div style="font-size:10px;font-weight:700;color:#C8C5C0;margin-bottom:4px">ゲスト支払</div>
-        <div style="font-family:'Inter',sans-serif;font-size:16px;font-weight:800;color:#999;line-height:1.1">${fmtShort(totalGuestPayment)}円</div>
-        <div style="font-size:10px;color:#D0CCC8;margin-top:2px">手数料込</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+      <div style="background:#F9F8F6;${_tile}">
+        <div style="${_lab}">受取</div>
+        <div style="${_big};color:#1C1C1E">${fmtShort(totalRevenue)}円</div>
       </div>
-      <div style="background:#F9F8F6;border-radius:10px;padding:10px 12px">
-        <div style="font-size:10px;font-weight:700;color:#B0ADA8;margin-bottom:4px">ホスト受取</div>
-        <div style="font-family:'Inter',sans-serif;font-size:18px;font-weight:900;color:#1C1C1E;line-height:1.1">${fmtShort(totalRevenue)}円</div>
-        <div style="font-size:10px;color:#C8C5C0;margin-top:2px">入金額</div>
+      <div style="background:${isAP?'#F0FBF5':'#FFF5F5'};${_tile}">
+        <div style="${_lab}">利益</div>
+        <div style="${_big};color:${isAP?'#1C9A52':'#E53935'}">${isAP?'':'▲'}${fmtShort(Math.abs(totalProfit))}円</div>
       </div>
-      <div style="background:${isAP?'#F0FBF5':'#FFF5F5'};border-radius:10px;padding:10px 12px">
-        <div style="font-size:10px;font-weight:700;color:#B0ADA8;margin-bottom:4px">利益</div>
-        <div style="font-family:'Inter',sans-serif;font-size:18px;font-weight:900;color:${isAP?'#1C9A52':'#E53935'};line-height:1.1">${isAP?'':'▲'}${fmtShort(Math.abs(totalProfit))}円</div>
-        <div style="font-size:10px;color:#C8C5C0;margin-top:2px">費用差引後</div>
+      <div style="background:${isAP?'#F0FBF5':'#FFF5F5'};${_tile}">
+        <div style="${_lab}">利益率</div>
+        <div style="${_big};color:${isAP?'#1C9A52':'#E53935'}">${totalRevenue>0?(isAP?'':'▲')+Math.abs(Math.round(totalProfit/totalRevenue*100))+'%':'—'}</div>
       </div>
-      <div style="background:${isAP?'#F0FBF5':'#FFF5F5'};border-radius:10px;padding:10px 12px">
-        <div style="font-size:10px;font-weight:700;color:#B0ADA8;margin-bottom:4px">利益率</div>
-        <div style="font-family:'Inter',sans-serif;font-size:18px;font-weight:900;color:${isAP?'#1C9A52':'#E53935'};line-height:1.1">${totalRevenue>0?(isAP?'':'▲')+Math.abs(Math.round(totalProfit/totalRevenue*100))+'%':'—'}</div>
-        <div style="font-size:10px;color:#C8C5C0;margin-top:2px">利益÷受取</div>
+      <div style="background:#F9F8F6;${_tile}">
+        <div style="${_lab}">稼働率</div>
+        <div style="${_big};color:#1C1C1E">${occFY.rate===null?'—':occFY.rate+'%'}</div>
       </div>
     </div>
-    <div style="font-size:10px;color:#B0ADA8;padding-top:2px;padding-bottom:4px">
-      ※消費税控除前（税込）　うち消費税 約${fmtShort(consumptionTaxYear.honsoku)}円
-    </div>
-    <details style="margin-bottom:4px">
-      <summary style="font-size:10px;color:#B0ADA8;cursor:pointer">消費税の概算について</summary>
-      <div style="font-size:10px;color:#B0ADA8;line-height:1.6;margin-top:4px;padding-left:4px">
-        ・本則課税＝（税込受取 − 課税経費）× 10/110<br>
+    ${futureMonths.length > 0 ? `<div style="margin-top:10px;padding:9px 11px;background:#F4F6FB;border-radius:10px;font-size:13px;color:#4A5468;line-height:1.6">
+      <span style="font-weight:800">来月以降に泊まる分（確定）</span>　${futureBookings}件・受取 <strong>${fmtShort(futureRevenue)}円</strong>
+      <div style="font-size:11px;color:#6F7890">上の数字には入れていません（予約がそろっていないため、利益はまだ出しません）</div>
+    </div>` : ''}
+    <details style="margin-top:10px">
+      <summary style="font-size:13px;font-weight:700;color:#F07C3F;cursor:pointer;padding:6px 0">くわしい数字（ADR・件数・消費税など）</summary>
+      <div style="margin-top:4px">
+        ${_drow('ゲスト支払（手数料込み）', fmtShort(totalGuestPayment)+'円')}
+        ${_drow('予約・泊数', totalBookings+'件・'+totalNights+'泊')}
+        ${_drow('ADR（1泊あたり）', '受取 ¥'+fmt(totalADR.host)+' <span style="font-weight:400;color:#6B6862">/ ゲスト ¥'+fmt(totalADR.guest)+'</span>')}
+        ${totalLongNights>0 ? _drow('うちマンスリーの1泊あたり', '¥'+fmt(Math.round(totalLongRev/totalLongNights))+' <span style="font-weight:400;color:#6B6862">（'+totalLongNights+'泊）</span>') : ''}
+        ${_drow('RevPAR（受取÷営業日）', '¥'+fmt(totalRevPAR))}
+        ${_drow('平均の泊数', (totalLOS>0?totalLOS.toFixed(1):'—')+'泊')}
+        ${_drow('リードタイム', (avgLead!==null?'短期 '+avgLead+'日':'短期 —')+(avgLeadL!==null?' / 長期 '+avgLeadL+'日':''))}
+        ${_drow('チャネル（売上の割合）', '<span style="color:#FF5A5F">Airbnb '+chAirbnbPct+'%</span> / <span style="color:#003580">B.com '+(100-chAirbnbPct)+'%</span>')}
+        ${bestMonth ? _drow('いちばん利益が出た月', bestMonth.month+'月 '+(bestMonth.profit<0?'▲':'')+fmtShort(Math.abs(bestMonth.profit))+'円') : ''}
+        ${_drow('うち消費税（概算）', '約'+fmtShort(consumptionTaxYear.honsoku)+'円')}
+      </div>
+      <div style="font-size:11px;color:#6B6862;line-height:1.7;margin-top:8px">
+        ・売上と利益は泊まった月に日割り（件数・平均の泊数・リードタイムはチェックインの月）<br>
+        ・金額は消費税を引く前（税込）。消費税は本則課税＝（税込受取 − 課税経費）× 10/110 の概算で、利益からは引いていません<br>
         ・家賃と保険料は非課税仕入のため控除できません（その分だけ納税額が増えます）<br>
         ・2025年分の消費税28,000円から本則課税と確認済（簡易課税なら約40万円になるため）<br>
-        ・初期投資に含まれる消費税は還付されるので、投資回収の月数には影響しません<br>
-        ・この金額は利益から差し引かれていません（表示のみ）
+        ・初期投資に含まれる消費税は還付されるので、投資回収の月数には影響しません
       </div>
     </details>
-    <div style="display:flex;gap:16px;padding-top:8px;border-top:1px solid #F2F1EE;flex-wrap:wrap">
-      <div style="font-size:11px;color:#B0ADA8">${totalBookings}件・${totalNights}泊</div>
-      <div style="font-size:11px;color:#B0ADA8">ADR <span style="font-weight:700;color:#666">受取¥${fmt(totalADR.host)}</span> <span style="color:#C8C5C0">/ ゲスト¥${fmt(totalADR.guest)}</span> <span style="font-size:10px;color:#C8C5C0">(/泊)</span></div>
-      ${bestMonth ? `<div style="font-size:11px;color:#B0ADA8">最高 <span style="font-weight:700;color:${bestMonth.profit>=0?'#1C9A52':'#E53935'}">${bestMonth.month}月 ${bestMonth.profit<0?'▲':''}${fmtShort(Math.abs(bestMonth.profit))}円</span></div>` : ''}
-    </div>
-    <div style="display:flex;gap:16px;padding-top:6px;flex-wrap:wrap">
-      <div style="font-size:11px;color:#B0ADA8">RevPAR <span style="font-weight:700;color:#666">¥${fmt(totalRevPAR)}</span> <span style="font-size:10px;color:#C8C5C0">(受取/営業日)</span></div>
-      <div style="font-size:11px;color:#B0ADA8">平均滞在 <span style="font-weight:700;color:#666">${totalLOS>0?totalLOS.toFixed(1):'—'}泊</span></div>
-      <div style="font-size:11px;color:#B0ADA8">リードタイム <span style="font-weight:700;color:#666">${avgLead!==null?'短期'+avgLead+'日':'短期—'}</span>${avgLeadL!==null?` <span style="color:#C8C5C0">/</span> <span style="font-weight:700;color:#7c3aed">長期${avgLeadL}日</span>`:''}</div>
-      <div style="font-size:11px;color:#B0ADA8">チャネル <span style="font-weight:700;color:#FF5A5F">Airbnb ${chAirbnbPct}%</span><span style="color:#C8C5C0"> / </span><span style="font-weight:700;color:#003580">B.com ${100-chAirbnbPct}%</span> <span style="font-size:10px;color:#C8C5C0">(売上比)</span></div>
-    </div>
-    ${futureMonths.length > 0 ? `<div style="margin-top:10px;padding:9px 11px;background:#F4F6FB;border-radius:10px;font-size:12px;color:#5B6478;line-height:1.6">
-      <span style="font-weight:800">来月以降の予約（確定分）</span>　${futureBookings}件・受取 <strong>${fmtShort(futureRevenue)}円</strong>
-      <div style="font-size:10px;color:#8A93A6">上の数字には入れていません（来月以降は予約がそろっていないため、利益はまだ出しません）</div>
-    </div>` : ''}
-    ${allTimeStats.initialTotal > 0 ? (() => {
-      const a = allTimeStats;
-      const pct = Math.round(a.profit / a.initialTotal * 100);
-      const done = a.net >= 0;
-      const margin = a.revenue > 0 ? Math.round(a.profit / a.revenue * 100) : null;
-      const profitPos = a.profit >= 0;
-      const period = a.firstMonth ? `${a.firstMonth.year}/${a.firstMonth.month}〜${todayY}/${todayM}（今月まで）` : '今月まで（まだ始まっていません）';
-      const tile = 'border-radius:10px;padding:10px 12px';
-      const lab = 'font-size:10px;font-weight:700;color:#B0ADA8;margin-bottom:4px';
-      const num = "font-family:'Inter',sans-serif;font-size:18px;font-weight:900;line-height:1.1";
-      const sub = 'font-size:10px;color:#C8C5C0;margin-top:2px';
-      return `<div style="margin-top:12px;padding-top:12px;border-top:1px solid #F2F1EE">
-      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:10px">
-        <div style="font-size:11px;font-weight:700;color:#B0ADA8;letter-spacing:.06em">開業からの通算・初期費用の回収</div>
-        <div style="font-size:10px;color:#C8C5C0">${period}</div>
-      </div>
-      <div class="kpi-grid-4" style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:8px">
-        <div style="background:#F9F8F6;${tile}">
-          <div style="${lab}">初期費用の合計</div>
-          <div style="${num};color:#1C1C1E">${fmtShort(a.initialTotal)}円</div>
-          <div style="${sub}">${annualPropFilter === 'all' ? '全' + a.propCount + '物件' : 'この物件'}</div>
-        </div>
-        <div style="background:#F9F8F6;${tile}">
-          <div style="${lab}">通算の利益</div>
-          <div style="${num};color:${profitPos ? '#1C1C1E' : '#E53935'}">${profitPos ? '' : '▲'}${fmtShort(Math.abs(a.profit))}円</div>
-          <div style="${sub}">初期費用を引く前</div>
-        </div>
-        <div style="background:${done ? '#F0FBF5' : '#F9F8F6'};${tile}">
-          <div style="${lab}">初期費用の回収率</div>
-          <div style="${num};color:${done ? '#1C9A52' : (profitPos ? '#1C1C1E' : '#E53935')}">${pct < 0 ? '▲' : ''}${Math.abs(pct)}%</div>
-          <div style="${sub}">${done ? '回収済み ＋' + fmtShort(a.net) + '円' : 'あと ' + fmtShort(-a.net) + '円'}</div>
-        </div>
-        <div style="background:${profitPos ? '#F0FBF5' : '#FFF5F5'};${tile}">
-          <div style="${lab}">トータルの利益率</div>
-          <div style="${num};color:${profitPos ? '#1C9A52' : '#E53935'}">${margin === null ? '—' : (margin < 0 ? '▲' : '') + Math.abs(margin) + '%'}</div>
-          <div style="${sub}">通算の利益÷通算の受取</div>
-        </div>
-      </div>
-      <div style="font-size:10px;color:#B0ADA8;line-height:1.6;margin-top:8px">受取の通算 ${fmtShort(a.revenue)}円。今月までの実績だけで出しています（下の「投資回収状況」は、年度末までの見込みを足した数字です）</div>
-    </div>`;
-    })() : ''}
   </div>`;
+
+  // 物件ごとの比較（全物件を見ているとき・2件以上のとき）。行を押すとその物件だけに絞る
+  // 計算は上と同じ関数（_calcFiscalYear）を物件ごとに呼ぶ＝絞り込んだときの数字と同じになる
+  const _statsForProp = (pid, fn) => { const saved = annualPropFilter; annualPropFilter = String(pid); try { return fn(); } finally { annualPropFilter = saved; } };
+  if (annualPropFilter === 'all' && properties.length > 1) {
+    const rows = properties.map(p => {
+      const ms = _statsForProp(p.id, () => _calcFiscalYear(currentAnnualYear).monthlyStats).filter(v => v && !v.isFuture);
+      const rev = ms.reduce((s, m) => s + m.revenue, 0);
+      const prof = ms.reduce((s, m) => s + m.profit, 0);
+      return { p, rev, prof, occ: _occOf([p.id]).rate, started: ms.length > 0 };
+    });
+    const gridCols = 'display:grid;grid-template-columns:minmax(0,1.9fr) 1fr 1fr 40px 10px;gap:6px;align-items:center';
+    html += `<div class="card" style="margin-bottom:10px;padding-bottom:8px">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:6px">
+        <div style="font-size:13px;font-weight:800;color:#1C1C1E">物件ごと</div>
+        <div style="font-size:11px;color:#8A8780">押すとその物件だけ表示</div>
+      </div>
+      <div style="${gridCols};font-size:11px;font-weight:700;color:#6B6862;padding:4px 0;border-bottom:1.5px solid #E8E6E1">
+        <span>物件</span><span style="text-align:right">受取</span><span style="text-align:right">利益</span><span style="text-align:right">稼働</span><span></span>
+      </div>
+      ${rows.map(r => {
+        const pos = r.prof >= 0;
+        const mg = r.rev > 0 ? Math.round(r.prof / r.rev * 100) : null;
+        return `<div onclick="annualPropFilter='${r.p.id}';renderAnnual();window.scrollTo(0,0)" style="${gridCols};padding:10px 0;border-bottom:1px solid #F2F1EE;cursor:pointer;min-height:44px">
+          <span style="display:flex;align-items:center;gap:6px;min-width:0"><span style="width:8px;height:8px;border-radius:50%;background:${getPropColor(r.p.id)};flex-shrink:0"></span><span style="font-size:13px;font-weight:700;color:#1C1C1E;line-height:1.3">${escHtml(r.p.name)}</span></span>
+          <span style="text-align:right;font-size:13px;font-weight:700;color:#1C1C1E">${r.started ? fmtShort(r.rev) : '—'}</span>
+          <span style="text-align:right;font-size:13px;font-weight:800;color:${!r.started?'#8A8780':pos?'#1C9A52':'#E53935'}">${r.started ? (pos?'':'▲')+fmtShort(Math.abs(r.prof)) : '—'}${r.started && mg!==null ? `<br><span style="font-size:11px;font-weight:700">${pos?'':'▲'}${Math.abs(mg)}%</span>` : ''}</span>
+          <span style="text-align:right;font-size:13px;font-weight:700;color:#1C1C1E">${r.occ===null?'—':r.occ+'%'}</span>
+          <span style="color:#B0ADA8;font-size:14px;text-align:right">›</span>
+        </div>`;
+      }).join('')}
+      <div style="font-size:11px;color:#8A8780;padding-top:6px">${kpiPeriodLabel}・金額は万円</div>
+    </div>`;
+  }
 
   // グラフ＋月別テーブルを1枚のカードに統合（上部に配置）
   {
@@ -5631,47 +5710,49 @@ function renderAnnual() {
         ]
       : [{ value: monthlyTargetAll, label: ecruNote ? '（2年で回収）' : '', color: '#ff9800' }];
     html += `<div class="card" style="margin-bottom:12px">
-      <div class="card-title" style="margin-bottom:10px">月別利益（緑＝黒字 / 赤＝赤字）</div>
+      <div style="font-size:13px;font-weight:800;color:#1C1C1E;margin-bottom:10px">月別利益</div>
       ${renderProfitChart(monthlyStats, monthlyTarget)}
       <div style="height:1px;background:#f0f0f0;margin:14px 0 12px"></div>
-      <div class="card-title" style="margin-bottom:10px">ADR・RevPAR月別推移（1泊あたり単価）</div>
+      <div style="font-size:13px;font-weight:800;color:#1C1C1E;margin-bottom:10px">ADR・RevPAR（1泊あたりの単価）</div>
       ${renderADRChart(monthlyStats)}
-      <div style="height:1px;background:#f0f0f0;margin:14px 0 12px"></div>
-      <div class="month-table-wrap">
-      <table class="month-table" style="min-width:0">
-        <thead><tr><th>月</th><th>件<br><span style="font-size:9px;font-weight:400;color:#C8C5C0">稼働</span></th><th>受取<br><span style="font-size:9px;font-weight:400;color:#C8C5C0">ゲスト</span></th><th>ADR<br><span style="font-size:9px;font-weight:400;color:#C8C5C0">受取/ゲスト</span><br><span style="font-size:8.5px;font-weight:400;color:#4a7fc1">マ=うちマンスリー</span></th><th>RevPAR</th><th>利益<br><span style="font-size:9px;font-weight:400;color:#C8C5C0">利益率</span></th></tr></thead>
-        <tbody>
-          ${monthlyStats.map((ms, i) => {
-            const mo = fyMonthOrder[i];
-            if (!ms) return `<tr><td style="color:#ddd">${mo}月</td><td colspan="5" style="color:#eee;text-align:center">−</td></tr>`;
-            const isMP = ms.profit >= 0;
-            const gp = getGuestPayment(ms.revenue);
-            const mMargin = ms.revenue > 0 ? Math.round(ms.profit/ms.revenue*100) : null;
-            const adr = adrPair(ms.adrRev, ms.nights);
-            // マンスリー（28泊以上）だけの1泊あたりを、参考値として青字で併記する（上のADRにはマンスリーも入っている）
-            const longAdr = ms.longNights > 0 ? Math.round(ms.longRev / ms.longNights) : 0;
-            const longCell = longAdr > 0
-              ? `<br><span style="font-size:9.5px;color:#4a7fc1;font-weight:700" title="うちマンスリー${ms.longNights}泊の1泊あたり（ADR・稼働にはマンスリーも入っています）">マ ${fmtShort(longAdr)}</span>`
-              : '';
-            return `<tr style="cursor:pointer" onclick="document.getElementById('mcard-${ms.month}').scrollIntoView({behavior:'smooth',block:'start'});setTimeout(()=>{var body=document.getElementById('mcard-${ms.month}').querySelector('.month-detail-body');if(!body.classList.contains('open')){body.classList.add('open');var ch=document.getElementById('mcard-${ms.month}').querySelector('.mchev');if(ch)ch.style.transform='rotate(180deg)';}},300)">
-              <td>${ms.month}月${ms.isFuture ? '<br><span style="font-size:10px;font-weight:700;color:#8A93A6;white-space:nowrap">予約途中</span>' : ''}</td>
-              <td>${ms.bookings}<br><span style="font-size:10px;color:#999">${ms.occRate}%</span></td>
-              <td>${fmtShort(ms.revenue)}<br><span style="font-size:10px;color:#C8C5C0">${fmtShort(gp)}</span></td>
-              <td style="font-size:11px">${adr.host>0?fmtShort(adr.host):'—'}<br><span style="font-size:10px;color:#C8C5C0">${adr.guest>0?fmtShort(adr.guest):''}</span>${longCell}</td>
-              <td style="font-size:11px">${ms.maxNights>0&&ms.adrRev>0?fmtShort(Math.round(ms.adrRev/ms.maxNights)):'—'}</td>
-              <td class="td-profit ${isMP?'profit':'loss'}"${ms.isFuture ? ' style="color:#9e9e9e"' : ''}>${isMP?'':'▲'}${fmtShort(Math.abs(ms.profit))}<br><span style="font-size:10px">${mMargin!==null?(isMP?'':'▲')+Math.abs(mMargin)+'%':'—'}</span></td>
-            </tr>`;
-          }).join('')}
-          <tr class="total-row">
-            <td>合計${(futureMonths.length > 0 && lastSumMonth) ? `<br><span style="font-size:10px;font-weight:400;color:#999;white-space:nowrap">${lastSumMonth.month}月まで</span>` : ''}</td><td>${totalBookings}件</td>
-            <td>${fmtShort(totalRevenue)}<br><span style="font-size:10px;font-weight:400;color:#C8C5C0">${fmtShort(totalGuestPayment)}</span></td>
-            <td style="font-size:11px">${totalADR.host>0?fmtShort(totalADR.host):'—'}<br><span style="font-size:10px;color:#C8C5C0">${totalADR.guest>0?fmtShort(totalADR.guest):''}</span>${totalLongNights>0?`<br><span style="font-size:9.5px;color:#4a7fc1;font-weight:700" title="うちマンスリーの合計${totalLongNights}泊の1泊あたり（ADR・稼働にはマンスリーも入っています）">マ ${fmtShort(Math.round(totalLongRev/totalLongNights))}</span>`:''}</td>
-            <td style="font-size:11px">${totalRevPAR>0?fmtShort(totalRevPAR):'—'}</td>
-            <td class="td-profit ${isAP?'profit':'loss'}">${isAP?'':'▲'}${fmtShort(Math.abs(totalProfit))}<br><span style="font-size:10px">${totalRevenue>0?(isAP?'':'▲')+Math.abs(Math.round(totalProfit/totalRevenue*100))+'%':'—'}</span></td>
-          </tr>
-        </tbody>
-      </table>
+    </div>`;
+  }
+
+  // 月ごと（前は「月別の表」と「月別詳細カード12枚」の2つに同じ数字が出ていた→1つにまとめた・2026-12-05）
+  // 行を押すと、その月の画面（予約の一覧・内訳・実費の入力）が開く
+  {
+    const gridCols = 'display:grid;grid-template-columns:minmax(0,1.25fr) 1fr 1fr 44px 12px;gap:6px;align-items:center';
+    const tag = (txt, fg, bg) => `<span style="font-size:11px;font-weight:700;color:${fg};background:${bg};border-radius:6px;padding:1px 6px;white-space:nowrap">${txt}</span>`;
+    html += `<div class="card" style="margin-bottom:12px;padding-bottom:8px">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:6px">
+        <div style="font-size:13px;font-weight:800;color:#1C1C1E">月ごと</div>
+        <div style="font-size:11px;color:#8A8780">押すと予約の一覧・内訳・実費の入力</div>
       </div>
+      <div style="${gridCols};font-size:11px;font-weight:700;color:#6B6862;padding:4px 0;border-bottom:1.5px solid #E8E6E1">
+        <span>月</span><span style="text-align:right">受取</span><span style="text-align:right">利益</span><span style="text-align:right">稼働</span><span></span>
+      </div>
+      ${monthlyStats.map(ms => {
+        if (!ms) return '';
+        const isMP = ms.profit >= 0;
+        const mMargin = ms.revenue > 0 ? Math.round(ms.profit / ms.revenue * 100) : null;
+        const badge = ms.isFuture ? tag('予約途中', '#5B6A8C', '#EEF1F8') : ms.isActual ? tag('実費', '#1C9A52', '#F0FBF5') : tag('概算', '#6B6862', '#F2F1EE');
+        const pColor = ms.isFuture ? '#757575' : (isMP ? '#1C9A52' : '#E53935');
+        return `<div id="mrow-${ms.month}" onclick="annualSelectedMonth={year:${ms.year},month:${ms.month}};renderAnnual();window.scrollTo(0,0)" style="${gridCols};padding:9px 0;border-bottom:1px solid #F2F1EE;cursor:pointer;min-height:44px">
+          <span style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><span style="font-size:14px;font-weight:800;color:#1C1C1E">${ms.month}月</span>${badge}</span>
+          <span style="text-align:right;font-size:13px;font-weight:700;color:#1C1C1E">${fmtShort(ms.revenue)}</span>
+          <span style="text-align:right;font-size:13px;font-weight:800;color:${pColor}">${isMP?'':'▲'}${fmtShort(Math.abs(ms.profit))}${mMargin!==null && !ms.isFuture ? `<br><span style="font-size:11px;font-weight:700">${isMP?'':'▲'}${Math.abs(mMargin)}%</span>` : ''}</span>
+          <span style="text-align:right;font-size:13px;font-weight:700;color:#1C1C1E">${ms.occRate}%</span>
+          <span style="color:#B0ADA8;font-size:14px;text-align:right">›</span>
+        </div>`;
+      }).join('')}
+      <div style="${gridCols};padding:10px 0 4px;border-top:1.5px solid #E8E6E1;margin-top:-1px">
+        <span style="font-size:13px;font-weight:800;color:#1C1C1E">合計${(futureMonths.length > 0 && lastSumMonth) ? `<span style="font-size:11px;font-weight:500;color:#6B6862">（${lastSumMonth.month}月まで）</span>` : ''}</span>
+        <span style="text-align:right;font-size:13px;font-weight:800;color:#1C1C1E">${fmtShort(totalRevenue)}</span>
+        <span style="text-align:right;font-size:13px;font-weight:800;color:${isAP?'#1C9A52':'#E53935'}">${isAP?'':'▲'}${fmtShort(Math.abs(totalProfit))}${totalRevenue>0?`<br><span style="font-size:11px;font-weight:700">${isAP?'':'▲'}${Math.abs(Math.round(totalProfit/totalRevenue*100))}%</span>`:''}</span>
+        <span style="text-align:right;font-size:13px;font-weight:800;color:#1C1C1E">${occFY.rate===null?'—':occFY.rate+'%'}</span>
+        <span></span>
+      </div>
+      <div style="font-size:11px;color:#8A8780;padding-top:4px">金額は万円・「実費」＝実際の経費を入力済み／「概算」＝見込みの経費</div>
     </div>`;
   }
 
@@ -5715,7 +5796,7 @@ function renderAnnual() {
         <button class="breakdown-toggle${hasNightAlert?' open':''}" onclick="toggleEl(this)">
           <span>📅 年間稼働宿泊数${hasNightAlert?' ⚠️':''}</span><span class="chevron">▼</span>
         </button>
-        <div class="breakdown-body" style="${hasNightAlert?'display:block':''}padding:0 16px 14px">
+        <div class="breakdown-body${hasNightAlert?' open':''}">
           <div style="font-size:10px;color:#bbb;margin-bottom:10px">${currentAnnualYear}年度（${currentAnnualYear}/4〜${currentAnnualYear+1}/3）</div>
           ${nightsInner}
         </div>
@@ -5723,90 +5804,58 @@ function renderAnnual() {
     }
   }
 
-  // 投資回収状況（アコーディオン）
-  html += `<div class="breakdown-card" style="margin-bottom:12px">
-    <button class="breakdown-toggle" onclick="toggleEl(this)">
-      <span>💰 投資回収状況</span><span class="chevron">▼</span>
-    </button>
-    <div class="breakdown-body">
-      ${renderInvestmentRecovery()}
-    </div>
-  </div>`;
-
-  // 月別詳細カード（タップで開閉・新しい月から表示：会計年度逆順）
-  html += `<div class="section-label"><span>月別詳細（タップで予約一覧を表示）</span></div>`;
-  for (let idx = 11; idx >= 0; idx--) {
-    const ms = monthlyStats[idx];
-    if (!ms) continue;
-    const mBooks = yearBooks.filter(b => {
-      const [by, bm] = b.checkin.split('/').map(Number);
-      return by === ms.year && bm === ms.month;
+  // 初期費用の回収（前は「開業からの通算」「投資回収状況」の2か所に分かれていた→1つのカードに・2026-12-05）
+  // 上＝今月までの実績（年度の表と同じ計算）／下の「年度末までの見込み」＝予約済み＋PriceLabs予測（今までの投資回収状況そのまま）
+  if (allTimeStats.initialTotal > 0) {
+    const a = allTimeStats;
+    const targetProps = annualPropFilter === 'all' ? properties : properties.filter(p => String(p.id) === String(annualPropFilter));
+    const recStats = calcInvestmentRecoveryStats().propStats;
+    const period = a.firstMonth ? `${a.firstMonth.year}/${a.firstMonth.month}〜${todayY}/${todayM}` : 'まだ始まっていません';
+    const bar = (pct, color) => `<div style="background:#EFEDE9;border-radius:6px;height:8px;overflow:hidden;margin-top:6px"><div style="width:${Math.max(Math.min(pct, 100), 0)}%;height:100%;background:${color};border-radius:6px"></div></div>`;
+    const line = (name, color, init, prof, extra) => {
+      const pct = init > 0 ? Math.round(prof / init * 100) : null;
+      const done = init > 0 && prof >= init;
+      const rest = init - prof;
+      return `<div style="padding:11px 0;border-bottom:1px solid #F2F1EE">
+        <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px">
+          <span style="display:flex;align-items:center;gap:6px;min-width:0">${color ? `<span style="width:8px;height:8px;border-radius:50%;background:${color};flex-shrink:0"></span>` : ''}<span style="font-size:13px;font-weight:800;color:#1C1C1E">${name}</span></span>
+          <span style="font-family:'Inter',sans-serif;font-size:16px;font-weight:900;color:${done?'#1C9A52':(prof<0?'#E53935':'#1C1C1E')};white-space:nowrap">${pct===null?'—':(pct<0?'▲':'')+Math.abs(pct)+'%'}</span>
+        </div>
+        ${bar(pct || 0, done ? '#1C9A52' : (color || '#F07C3F'))}
+        <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:5px;font-size:12px;color:#6B6862">
+          <span>初期費用 ${fmtShort(init)}円 → 利益 ${prof<0?'▲':''}${fmtShort(Math.abs(prof))}円</span>
+          <span style="font-weight:700;color:${done?'#1C9A52':'#444'}">${done ? '回収済み ＋'+fmtShort(-rest)+'円' : 'あと '+fmtShort(rest)+'円'+(extra||'')}</span>
+        </div>
+      </div>`;
+    };
+    const margin = a.revenue > 0 ? Math.round(a.profit / a.revenue * 100) : null;
+    let rows = '';
+    if (targetProps.length > 1) rows += line('全体（'+targetProps.length+'物件）', '', a.initialTotal, a.profit, '');
+    targetProps.forEach(p => {
+      const init = (p.initialCosts || []).reduce((ss, c) => ss + (c.amount || 0), 0);
+      if (init <= 0) return;
+      const at = targetProps.length > 1 ? _statsForProp(p.id, () => {
+        let profit = 0;
+        for (let fy = a.firstFY; fy <= a.todayFY; fy++) _calcFiscalYear(fy).monthlyStats.forEach(ms => { if (ms && !ms.isFuture) profit += ms.profit; });
+        return { profit };
+      }) : { profit: a.profit };
+      const rs = recStats.find(x => String(x.prop.id) === String(p.id));
+      const extra = (rs && rs.monthsNeeded !== null && rs.monthsNeeded !== undefined) ? '（約'+rs.monthsNeeded+'か月の見込み）' : '';
+      rows += line(escHtml(p.name), getPropColor(p.id), init, at.profit, extra);
     });
-    const m = ms.month; // used throughout the card HTML below
-    const isMP = ms.profit >= 0;
-    const isFutureMonth = (ms.year > todayY) || (ms.year === todayY && ms.month > todayM);
-    const actBtns = (ms.operatingProps || []).map(p =>
-      `<button onclick="event.stopPropagation();showActualCostModal(${ms.year},${ms.month},${p.id})"
-        style="font-size:10px;padding:2px 6px;border-radius:5px;border:1px solid ${hasActualCosts(p.id,ms.year,ms.month)?'#1C9A52':'#bbb'};background:${hasActualCosts(p.id,ms.year,ms.month)?'#e8f5e9':'#f8f8f8'};color:${hasActualCosts(p.id,ms.year,ms.month)?'#1C9A52':'#888'};cursor:pointer;font-weight:700;white-space:nowrap">
-        ${(ms.operatingProps||[]).length>1 ? (hasActualCosts(p.id,ms.year,ms.month)?'✓ ':'✏️ ') + escHtml(p.name) : (hasActualCosts(p.id,ms.year,ms.month)?'✓ 実費':'✏️ 実費')}
-      </button>`
-    ).join('');
-    html += `<div class="month-card" id="mcard-${m}">
-      <div class="month-card-header" style="flex-wrap:wrap" onclick="this.nextElementSibling.classList.toggle('open');var ch=this.querySelector('.mchev');ch.style.transform=this.nextElementSibling.classList.contains('open')?'rotate(180deg)':''">
-        <div style="flex:1;min-width:0">
-          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-            <div class="month-label">${m}月</div>
-            ${!isFutureMonth ? (ms.isActual
-              ? `<span style="font-size:10px;font-weight:700;color:#1C9A52;background:#F0FBF5;border-radius:6px;padding:2px 7px">✅ 実費</span>`
-              : `<span style="font-size:10px;font-weight:600;color:#B0ADA8;background:#F2F1EE;border-radius:6px;padding:2px 7px">〜 概算</span>`) : `<span style="font-size:10px;font-weight:700;color:#6B7A99;background:#EEF1F8;border-radius:6px;padding:2px 7px">予約途中</span>`}
-            <div style="font-size:11px;color:#aaa">${ms.bookings}件${ms.adrBookings>0?'・平均'+(ms.ckNights/ms.adrBookings).toFixed(1)+'泊':''}${ms.leadCnt>0?'・リード'+Math.round(ms.leadSum/ms.leadCnt)+'日':''}${ms.leadCntL>0?'・長期リード'+Math.round(ms.leadSumL/ms.leadCntL)+'日':''}</div>
-          </div>
-          <div style="display:flex;align-items:center;gap:6px;margin-top:3px">
-            <div style="flex:1;max-width:80px;height:4px;background:#E8ECF8;border-radius:2px"><div style="width:${ms.occRate}%;height:100%;background:#F07C3F;border-radius:2px"></div></div>
-            <div style="font-size:10px;color:#aaa">${ms.occRate}% (${ms.nights}/${ms.maxNights}日)</div>
-          </div>
-        </div>
-        <div style="text-align:right;margin-left:8px;min-width:90px">
-          <div style="font-size:10px;color:#C8C5C0">ゲスト <span style="font-weight:700;color:#999">${fmtShort(getGuestPayment(ms.revenue))}円</span></div>
-          <div style="font-size:10px;color:#C8C5C0;margin-top:1px">受取 <span style="font-weight:700;color:#666">${fmtShort(ms.revenue)}円</span></div>
-          ${(() => { const a = adrPair(ms.adrRev, ms.nights); return a.host>0 ? `<div style="font-size:10px;color:#C8C5C0;margin-top:1px">ADR <span style="font-weight:700;color:#666">¥${fmt(a.host)}</span><span style="color:#C8C5C0">/¥${fmt(a.guest)}</span></div>` : ''; })()}
-          <div style="font-size:14px;font-weight:800;color:${isFutureMonth ? '#9e9e9e' : (isMP?'#1C9A52':'#E53935')};margin-top:2px">${isMP?'':'▲'}${fmtShort(Math.abs(ms.profit))}円</div>
-        </div>
-        <span class="mchev" style="margin-left:6px">▼</span>
-        ${!isFutureMonth && actBtns ? `<div style="flex-basis:100%;display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-top:6px">${(ms.operatingProps||[]).length>1?'<span style="font-size:10px;font-weight:700;color:#B0ADA8">実費の入力</span>':''}${actBtns}</div>` : ''}
+    html += `<div class="card" style="margin-bottom:12px">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap">
+        <div style="font-size:13px;font-weight:800;color:#1C1C1E">💰 初期費用の回収</div>
+        <div style="font-size:11px;color:#8A8780">今月までの実績（${period}）</div>
       </div>
-      <div class="month-detail-body">
-        <div style="padding:0 14px 4px;font-size:10px;color:#bbb">固定費 ${fmt(ms.monthFixedCosts)}円${ms.isActual?' <span style="color:#1C9A52;font-weight:700">[実費]</span>':' <span style="color:#bbb">[概算]</span>'} / 変動費 ${fmt(ms.varCosts)}円</div>
-        ${(() => { const _it = getMonthProrated(_revBooksView, ms.year, ms.month).items; return _it.length === 0
-          ? `<div style="padding:12px 14px;font-size:12px;color:#ccc;text-align:center">この月の予約なし（固定費のみ発生）</div>`
-          : _it.map(({ b, share: _s }) => {
-              const pid = getBookingPropId(b);
-              const prop = properties.find(p => p.id === pid);
-              const bColor = getPropColor(pid);
-              const coStr = getCheckout(b);
-              const fmtD = s => { if (!s) return '?'; const p = s.split('/'); return `${parseInt(p[1])}/${parseInt(p[2])}`; };
-              // 利益 = この月に入る受取（日割り） - 固定費按分(この月の泊数÷この月に泊まった泊数の合計) - 見込みの変動費（日割り）
-              const allocatedFixed = ms.nights > 0 ? Math.round(ms.monthFixedCosts / ms.nights * _s.n) : 0;
-              const bVarCost = _s.varCost;
-              const bProfit = _s.rev - allocatedFixed - bVarCost;
-              const bIsP = bProfit >= 0;
-              return `<div class="booking-row" style="--prop-color:${bColor}">
-                <div class="booking-info">
-                  <div class="booking-prop">${prop ? prop.name : '⚠️ 未設定'}${b.source==='pricelabs'?'<span style="font-size:11px;font-weight:700;background:#fff0eb;color:#e05a2b;padding:1px 5px;border-radius:3px;margin-left:5px">PL</span>':''}</div>
-                  <div class="booking-guest">${b.guestName || (b.source==='pricelabs' ? 'PriceLabs予約' : '')}</div>
-                  <div style="font-size:11px;color:#bbb;margin-top:2px">${fmtD(b.checkin)} → ${fmtD(coStr)} · ${b.nights}泊${shareTagHtml(b, _s)}</div>
-                </div>
-                <div class="booking-amounts" style="text-align:right;min-width:86px">
-                  <div style="font-size:10px;color:#C8C5C0">ゲスト <span style="font-weight:700;color:#aaa">${fmt(getGuestPayment(_s.rev))}円</span></div>
-                  <div class="booking-rev" style="margin-top:1px">${fmt(_s.rev)}円</div>
-                  <div style="font-size:11px;font-weight:700;color:${bIsP?'#1C9A52':'#E53935'};margin-top:2px">${bIsP?'':'▲'}${fmt(Math.abs(bProfit))}円</div>
-                </div>
-              </div>`;
-            }).join(''); })()}
-      </div>
+      ${rows}
+      <div style="font-size:12px;color:#6B6862;line-height:1.7;margin-top:8px">開業からの通算：受取 ${fmtShort(a.revenue)}円・利益 ${a.profit<0?'▲':''}${fmtShort(Math.abs(a.profit))}円${margin===null?'':'・利益率 '+(margin<0?'▲':'')+Math.abs(margin)+'%'}</div>
+      <details style="margin-top:6px">
+        <summary style="font-size:13px;font-weight:700;color:#F07C3F;cursor:pointer;padding:6px 0">年度末までの見込みを見る（予約済み＋PriceLabs予測）</summary>
+        <div style="margin:8px -16px -16px">${renderInvestmentRecovery()}</div>
+      </details>
     </div>`;
   }
-
 
   // 複数月の利益推移グラフ（全期間ローリング）
   {
@@ -7131,11 +7180,11 @@ function renderMessageTab() {
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">
         <div>
           <label style="font-size:11px;font-weight:700;color:#B0ADA8;display:block;margin-bottom:4px">チェックイン</label>
-          <input type="text" id="msg-checkin" placeholder="2026/6/1" style="width:100%;border:1.5px solid #E8E6E1;border-radius:10px;padding:10px 12px;font-size:14px;background:#FAFAF9;box-sizing:border-box">
+          <input type="text" id="msg-checkin" placeholder="例：2026/6/1" style="width:100%;border:1.5px solid #E8E6E1;border-radius:10px;padding:10px 12px;font-size:14px;background:#FAFAF9;box-sizing:border-box">
         </div>
         <div>
           <label style="font-size:11px;font-weight:700;color:#B0ADA8;display:block;margin-bottom:4px">チェックアウト</label>
-          <input type="text" id="msg-checkout" placeholder="2026/6/3" style="width:100%;border:1.5px solid #E8E6E1;border-radius:10px;padding:10px 12px;font-size:14px;background:#FAFAF9;box-sizing:border-box">
+          <input type="text" id="msg-checkout" placeholder="例：2026/6/3" style="width:100%;border:1.5px solid #E8E6E1;border-radius:10px;padding:10px 12px;font-size:14px;background:#FAFAF9;box-sizing:border-box">
         </div>
       </div>
       <div style="margin-bottom:10px">
