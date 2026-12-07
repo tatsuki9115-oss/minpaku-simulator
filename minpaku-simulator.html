@@ -63,6 +63,35 @@
   .prop-select { width: 100%; border: 1.5px solid #E8E6E1; border-radius: 10px; padding: 11px 14px; font-size: 15px; font-weight: 600; background: #FAFAF9; color: #1C1C1E; appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%23B0ADA8' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 14px center; padding-right: 36px; }
   .prop-select:focus { outline: none; border-color: #F07C3F; background: white; }
 
+  /* メッセージ画面の予約選択（カードの一覧・2026-12-07 オーナー「この画面めっちゃ見にくい・対象の予約を探しにくい」） */
+  .mpk-chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 10px; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+  .mpk-chips::-webkit-scrollbar { display: none; }
+  .mpk-chip-btn { flex-shrink: 0; padding: 7px 12px; border-radius: 999px; border: 1.5px solid #E8E6E1; background: #FAFAF9; color: #777; font-size: 12px; font-weight: 800; cursor: pointer; white-space: nowrap; }
+  .mpk-chip-btn.on { border-color: var(--pc, #F07C3F); background: var(--pc, #F07C3F); color: white; }
+  .mpk-group { font-size: 11px; font-weight: 800; color: #8A8780; margin: 14px 2px 6px; letter-spacing: .04em; }
+  .mpk-group:first-child { margin-top: 2px; }
+  .mpk-card { display: block; width: 100%; text-align: left; border: 1.5px solid #EDEBE7; border-left: 5px solid var(--pc, #E8E6E1); border-radius: 12px; background: white; padding: 10px 12px; margin-bottom: 8px; cursor: pointer; font-family: inherit; color: #1C1C1E; }
+  .mpk-card:active { background: #FFF8F3; }
+  .mpk-card.req { background: #FFFBEB; border-color: #F5E3B3; border-left-color: var(--pc, #F59E0B); }
+  .mpk-card.done { opacity: .75; }
+  .mpk-card.sel { border-color: #F07C3F; border-left-color: var(--pc, #F07C3F); background: #FFF3ED; cursor: default; }
+  .mpk-top { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 800; color: var(--pc, #888); margin-bottom: 3px; flex-wrap: wrap; }
+  .mpk-ch { font-size: 10px; font-weight: 800; color: #777; background: #F1F0ED; border-radius: 6px; padding: 2px 6px; }
+  .mpk-ch.bcom { color: #1E4FA3; background: #E6EEFB; }
+  .mpk-ch.airbnb { color: #D6375A; background: #FDECEF; }
+  .mpk-badge { margin-left: auto; font-size: 11px; font-weight: 800; border-radius: 6px; padding: 2px 7px; background: #F1F0ED; color: #666; }
+  .mpk-badge.stay { background: #E3F6EA; color: #1C7A45; }
+  .mpk-badge.soon { background: #FFF0E6; color: #D2611F; }
+  .mpk-badge.req { background: #FDF0C8; color: #8A6100; }
+  .mpk-date { font-size: 17px; font-weight: 800; letter-spacing: .01em; line-height: 1.35; }
+  .mpk-bottom { display: flex; align-items: baseline; gap: 8px; margin-top: 3px; font-size: 13px; color: #555; flex-wrap: wrap; }
+  .mpk-guest { font-weight: 800; color: #1C1C1E; font-size: 14px; }
+  .mpk-usage { margin-left: auto; font-size: 11px; color: #9A968F; }
+  .mpk-usage.first { color: #C98A00; font-weight: 700; }
+  .mpk-more { width: 100%; padding: 11px; border-radius: 10px; border: 1.5px dashed #D9D6D0; background: #FAFAF9; color: #777; font-size: 13px; font-weight: 800; cursor: pointer; margin-top: 4px; }
+  .mpk-change { width: 100%; padding: 10px; border-radius: 10px; border: 1.5px solid #E8E6E1; background: #FAFAF9; color: #F07C3F; font-size: 13px; font-weight: 800; cursor: pointer; }
+  .mpk-empty { font-size: 13px; color: #999; text-align: center; padding: 16px 0; }
+
   /* 入力 */
   .input-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-bottom: 12px; }
   .input-group label { font-size: 11px; font-weight: 700; color: #B0ADA8; display: block; margin-bottom: 4px; letter-spacing: .04em; }
@@ -7098,10 +7127,12 @@ function renderMessageTab() {
 
     <div class="card">
       <div class="card-title">予約選択</div>
-      <input type="text" id="msg-booking-search" placeholder="🔍 検索（ゲスト名 / 日付 / 物件名）" oninput="filterMsgBookingOptions()" style="width:100%;border:1.5px solid #E8E6E1;border-radius:10px;padding:10px 12px;font-size:13px;background:#FAFAF9;box-sizing:border-box;margin-bottom:8px">
-      <select class="prop-select" id="msg-booking-select" onchange="onMsgBookingSelect()">
+      <input type="search" id="msg-booking-search" placeholder="🔍 ゲスト名・日付で探す（例 12/24）" oninput="filterMsgBookingOptions()" style="width:100%;border:1.5px solid #E8E6E1;border-radius:10px;padding:10px 12px;font-size:16px;background:#FAFAF9;box-sizing:border-box;margin-bottom:10px">
+      <!-- 選んだ予約の入れ物（ほかの処理がここの value を読む）。画面には出さず、下のカードの一覧で選ぶ -->
+      <select class="prop-select" id="msg-booking-select" onchange="onMsgBookingSelect()" style="display:none">
         ${msgOpts.html}
       </select>
+      <div id="msg-booking-picker">${renderMsgBookingPickerHtml('', '')}</div>
       <div id="msg-booking-search-info" style="font-size:10px;color:#aaa;margin-top:4px;text-align:right">全${msgOpts.count}件</div>
     </div>
 
@@ -7259,6 +7290,7 @@ function buildMsgBookingOptions() {
   // 日付は「11/10(火)」。今年でない日付だけ年を付ける
   const fmtOptDate = d => (!d || isNaN(d)) ? '?' : (d.getFullYear() !== _thisYear ? d.getFullYear() + '/' : '') + (d.getMonth() + 1) + '/' + d.getDate() + '(' + '日月火水木金土'[d.getDay()] + ')';
 
+  _msgPickItems = [];
   const all = getAllBookings().filter(b => b.checkin)
     .map(b => ({ b, cin: parseDateStr(b.checkin), cout: parseDateStr(getCheckout(b)) }));
   const active = all.filter(x => x.cout >= _msgToday).sort((a, b) => a.cin - b.cin);
@@ -7274,6 +7306,13 @@ function buildMsgBookingOptions() {
     const propWithCh = chName ? `${propLabel}・${chName === 'Booking.com' ? 'B.com' : chName}` : propLabel;
     // 検索は今までどおり「2026/11/10」の形でも当たるよう、元の文字も持っておく
     const search = `${b.guestName || ''} / ${b.checkin} / ${getCheckout(b)} / ${propLabel} / ${chName}`;
+    const _ad = Number(b.adults) || 0, _ch = Number(b.children) || 0;
+    _msgPickItems.push({
+      code: String(b.code), group: x.cout >= _msgToday ? 'active' : 'done', propId: getBookingPropId(b),
+      cin: x.cin, cout: x.cout, propName: propLabel, ch: chName, guest: b.guestName || '?',
+      people: _ad ? `大人${_ad}${_ch ? '・子ども' + _ch : ''}` : '',
+      search: `${search} / ${fmtOptDate(x.cin)} / ${fmtOptDate(x.cout)}`.toLowerCase()
+    });
     return `<option value="${escHtml(b.code)}" data-search="${escHtml(search)}">${fmtOptDate(x.cin)}→${fmtOptDate(x.cout)}｜${escHtml(propWithCh)}｜${escHtml(b.guestName || '?')}　${usageLabel}</option>`;
   };
   const activeOptions = active.map(optOf).join('');
@@ -7293,6 +7332,11 @@ function buildMsgBookingOptions() {
     const cout = okCin ? new Date(cin.getFullYear(), cin.getMonth(), cin.getDate() + nights) : null;
     const dates = okCin ? `${fmtOptDate(cin)}→${fmtOptDate(cout)}` : escHtml(rawCin);
     const search = `${r.guestName || ''} / ${rawCin} / ${propLabel}`;
+    _msgPickItems.push({
+      code: String(r.code), group: 'req', propId: r.propId,
+      cin: okCin ? cin : null, cout: cout, rawCin, propName: prop ? prop.name : '?', ch: _rCh, guest: r.guestName || '?',
+      people, search: `${search} / ${_rCh} / ${okCin ? fmtOptDate(cin) + ' / ' + fmtOptDate(cout) : ''}`.toLowerCase()
+    });
     return `<option value="${escHtml(String(r.code))}" data-search="${escHtml(search)}">⏳【リクエスト中】${dates}｜${escHtml(propLabel)}｜${escHtml(r.guestName || '?')}（${nights}泊・${people}）　${getMsgUsageLabel(String(r.code))}</option>`;
   }).join('');
 
@@ -7328,10 +7372,123 @@ function filterMsgBookingOptions() {
     if (match) visible++;
   });
   if (info) info.textContent = q ? `${visible}件 / 全${total}件` : `全${total}件`;
+  // 検索を打ったら一覧を開いて絞り込む
+  if (q) _msgPickOpen = true;
+  renderMsgBookingPicker();
 }
+
+// ==== 予約選択のカード一覧（2026-12-07 オーナー「この画面めっちゃ見にくい・対象の予約を探しにくい」） ====
+// iPhoneの標準の選択画面は長い1行が折り返して読みにくいので、カードを並べて押して選ぶ形にした。
+// 選んだ値は今までどおり隠した <select id="msg-booking-select"> に入れる（ほかの処理はそこを読む）
+let _msgPickItems = [];        // buildMsgBookingOptions が作る（予約・リクエストの一覧）
+let _msgPickOpen = false;      // 選んだあとに「選び直す」を押したら true
+let _msgPickProp = '';         // 物件の絞り込み（'' = 全部）
+let _msgPickShowDone = false;  // 済んだ予約も出すか
+
+function renderMsgBookingPicker() {
+  const box = document.getElementById('msg-booking-picker');
+  if (!box) return;
+  const sel = document.getElementById('msg-booking-select');
+  const q = (document.getElementById('msg-booking-search')?.value || '').trim().toLowerCase();
+  box.innerHTML = renderMsgBookingPickerHtml(sel ? sel.value : '', q);
+}
+
+function renderMsgBookingPickerHtml(selCode, q) {
+  const today = new Date(); today.setHours(0,0,0,0);
+  const thisYear = today.getFullYear();
+  const fd = d => (!d || isNaN(d)) ? '?' : (d.getFullYear() !== thisYear ? d.getFullYear() + '/' : '') + (d.getMonth() + 1) + '/' + d.getDate() + '(' + '日月火水木金土'[d.getDay()] + ')';
+
+  const card = (it, extraCls) => {
+    const color = getPropColor(it.propId);
+    const chCls = it.ch === 'Booking.com' ? 'bcom' : it.ch === 'Airbnb' ? 'airbnb' : '';
+    const chLabel = it.ch === 'Booking.com' ? 'B.com' : it.ch;
+    const nights = (it.cin && it.cout) ? Math.round((it.cout - it.cin) / 86400000) : 0;
+    let badge = '';
+    if (it.group === 'req') badge = '<span class="mpk-badge req">⏳ リクエスト中</span>';
+    else if (it.group === 'done') badge = '<span class="mpk-badge">済み</span>';
+    else if (it.cin) {
+      const d = Math.round((it.cin - today) / 86400000);
+      const dOut = it.cout ? Math.round((it.cout - today) / 86400000) : 1;
+      if (d <= 0) badge = dOut === 0 ? '<span class="mpk-badge soon">今日OUT</span>' : '<span class="mpk-badge stay">滞在中</span>';
+      else if (d === 1) badge = '<span class="mpk-badge soon">明日IN</span>';
+      else badge = `<span class="mpk-badge${d <= 7 ? ' soon' : ''}">あと${d}日</span>`;
+      if (d === 0) badge = '<span class="mpk-badge soon">今日IN</span>';
+    }
+    const usage = getMsgUsageLabel(it.code);
+    // 年はチェックインが今年でないときだけ（チェックアウトは年が変わるときだけ）付けて、1行に収める
+    const fdOut = (a, b) => (!b || isNaN(b)) ? '?' : (a && b.getFullYear() !== a.getFullYear() ? b.getFullYear() + '/' : '') + (b.getMonth() + 1) + '/' + b.getDate() + '(' + '日月火水木金土'[b.getDay()] + ')';
+    const dates = it.cin ? `${fd(it.cin)} → ${fdOut(it.cin, it.cout)}` : escHtml(it.rawCin || '?');
+    const cls = ['mpk-card', it.group === 'req' ? 'req' : '', it.group === 'done' ? 'done' : '', extraCls || ''].filter(Boolean).join(' ');
+    const click = extraCls === 'sel' ? '' : ` onclick="pickMsgBooking('${escHtml(it.code).replace(/'/g, '&#39;')}')"`;
+    return `<button type="button" class="${cls}" style="--pc:${color}"${click}>
+      <div class="mpk-top"><span>● ${escHtml(it.propName)}</span>${chLabel ? `<span class="mpk-ch ${chCls}">${escHtml(chLabel)}</span>` : ''}${badge}</div>
+      <div class="mpk-date">${dates}</div>
+      <div class="mpk-bottom"><span class="mpk-guest">${escHtml(it.guest)}</span><span>${[nights ? nights + '泊' : '', it.people].filter(Boolean).map(escHtml).join('・')}</span><span class="mpk-usage${usage === '✨初回' ? ' first' : ''}">${escHtml(usage === '✨初回' ? '✨ まだ作っていない' : usage)}</span></div>
+    </button>`;
+  };
+
+  // 選び終わったら、その1件だけを出す（一覧で画面が埋まらないように）
+  const selected = selCode ? _msgPickItems.find(it => it.code === String(selCode)) : null;
+  if (selected && !_msgPickOpen && !q) {
+    return card(selected, 'sel') + `<button type="button" class="mpk-change" onclick="openMsgBookingPicker()">↺ ほかの予約を選ぶ</button>`;
+  }
+
+  // 物件の絞り込みボタン（一覧にある物件だけ）
+  const propIds = [];
+  _msgPickItems.forEach(it => { if (!propIds.includes(String(it.propId))) propIds.push(String(it.propId)); });
+  const propOrder = properties.map(p => String(p.id)).filter(id => propIds.includes(id));
+  const chips = `<div class="mpk-chips">`
+    + `<button type="button" class="mpk-chip-btn${_msgPickProp === '' ? ' on' : ''}" onclick="setMsgPickProp('')">すべて</button>`
+    + propOrder.map(id => {
+        const p = properties.find(pp => String(pp.id) === id);
+        return `<button type="button" class="mpk-chip-btn${_msgPickProp === id ? ' on' : ''}" style="--pc:${getPropColor(id)}" onclick="setMsgPickProp('${id}')">${escHtml(p ? p.name : '?')}</button>`;
+      }).join('')
+    + `</div>`;
+
+  const match = it => (!_msgPickProp || String(it.propId) === _msgPickProp) && (!q || it.search.includes(q) || it.code.toLowerCase().includes(q));
+  const reqs = _msgPickItems.filter(it => it.group === 'req' && match(it));
+  const active = _msgPickItems.filter(it => it.group === 'active' && match(it));
+  const done = _msgPickItems.filter(it => it.group === 'done' && match(it));
+
+  let html = chips;
+  if (selected) html += `<div class="mpk-group">選んでいる予約</div>` + card(selected, 'sel');
+  if (reqs.length) html += `<div class="mpk-group">⏳ リクエスト中（承認前・予約には数えません）</div>` + reqs.map(it => card(it)).join('');
+  if (active.length) html += `<div class="mpk-group">これから・滞在中（チェックインが近い順）</div>` + active.map(it => card(it)).join('');
+  // 済んだ予約はふだんはたたむ（検索したときは出す）
+  if (done.length) {
+    if (q || _msgPickShowDone) html += `<div class="mpk-group">済んだ予約（新しい順）</div>` + done.map(it => card(it)).join('');
+    else html += `<button type="button" class="mpk-more" onclick="_msgPickShowDone=true;renderMsgBookingPicker()">済んだ予約も見る（${done.length}件）</button>`;
+  }
+  if (!reqs.length && !active.length && !done.length) html += `<div class="mpk-empty">見つかりませんでした</div>`;
+  if (selected) html += `<button type="button" class="mpk-change" style="margin-top:8px" onclick="closeMsgBookingPicker()">閉じる（選んでいる予約のまま）</button>`;
+  return html;
+}
+
+function pickMsgBooking(code) {
+  const sel = document.getElementById('msg-booking-select');
+  if (!sel) return;
+  sel.value = code;
+  _msgPickOpen = false;
+  const s = document.getElementById('msg-booking-search');
+  if (s && s.value) { s.value = ''; filterMsgBookingOptions(); _msgPickOpen = false; }
+  if (s) s.blur();
+  onMsgBookingSelect();
+  const card = document.getElementById('msg-booking-picker');
+  if (card) card.closest('.card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+function openMsgBookingPicker() { _msgPickOpen = true; renderMsgBookingPicker(); }
+function closeMsgBookingPicker() {
+  _msgPickOpen = false;
+  const s = document.getElementById('msg-booking-search');
+  if (s && s.value) { s.value = ''; filterMsgBookingOptions(); _msgPickOpen = false; }
+  renderMsgBookingPicker();
+}
+function setMsgPickProp(id) { _msgPickProp = id; renderMsgBookingPicker(); }
 
 function onMsgBookingSelect() {
   const code = document.getElementById('msg-booking-select').value;
+  if (code) _msgPickOpen = false;
+  renderMsgBookingPicker();
   const wrap = document.getElementById('msg-history-wrap');
   if (!code) { if (wrap) wrap.style.display = 'none'; return; }
   const b = findBookingByCode(code);
@@ -9044,6 +9201,7 @@ Step 1の整理 → Step 2の判断 → （必要なら）Step 3の作成、の�
     const base = opt.textContent.replace(/\s+[✨🕐].*$/, '');
     opt.textContent = base + '　' + getMsgUsageLabel(code);
   }
+  renderMsgBookingPicker();
   renderConversation(code);
 
   const ta = document.getElementById('msg-prompt-area');
