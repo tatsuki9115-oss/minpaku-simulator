@@ -1175,6 +1175,30 @@ function fbSave(key, data) {
   return fbdb.ref(key).set(data).catch(e => console.warn('Firebase save error:', e));
 }
 
+// 清掃直前連絡の番号（キーボックス・リネン庫など）＝ログインしないと読めないクラウドに保存して、どの端末でも自動で入る（2026-12-13）
+//   公開しているコード（GitHub Public）には番号を書かない。キーは 'kb_<物件id>'（キーボックス）／'linen_<物件id>'（リネン庫など）
+const CODE_MEMO_KEY = 'minpaku_door_codes_v1';
+let codeMemo = (() => {
+  let m = {};
+  try { m = JSON.parse(localStorage.getItem(CODE_MEMO_KEY) || '{}') || {}; } catch(e) { m = {}; }
+  // 12/12〜12/13 の「端末ごとに覚える」形で入れた番号を引き継ぐ
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.indexOf('keyboxMemo_') === 0 && !m['kb_' + k.slice(11)]) m['kb_' + k.slice(11)] = localStorage.getItem(k);
+    }
+  } catch(e) {}
+  return m;
+})();
+function getCodeMemo(name) { return String(codeMemo[name] || ''); }
+function setCodeMemo(name, val) {
+  val = String(val || '').trim();
+  if (!val || codeMemo[name] === val) return;
+  codeMemo[name] = val;
+  try { localStorage.setItem(CODE_MEMO_KEY, JSON.stringify(codeMemo)); } catch(e) {}
+  fbdb.ref(CODE_MEMO_KEY + '/' + name).set(val).catch(e => console.warn('番号のクラウド保存に失敗:', e));
+}
+
 // 上限日数の既定値：営業形態から決める（旅館業=上限なし / 特区民泊=365 / 民泊=180）
 function defaultMaxNights(p, def) {
   if (p && p.licenseType === 'ryokan') return null;
@@ -1565,6 +1589,15 @@ function initFirebaseSync() {
     dataUpdatedAt['airbnb'] = val.lastSyncAt;
     dataUpdatedAt['bookingCom'] = val.lastSyncAt;
     saveDataUpdatedAt();
+  });
+
+  // 清掃直前連絡の番号：クラウドの値を受け取る。この端末にしか無い番号はクラウドへ上げる（前の「端末ごと」の分の引き継ぎ）
+  fbdb.ref(CODE_MEMO_KEY).on('value', snap => {
+    const val = snap.val() || {};
+    const localOnly = Object.keys(codeMemo).filter(k => codeMemo[k] && !val[k]);
+    codeMemo = Object.assign({}, codeMemo, val);
+    try { localStorage.setItem(CODE_MEMO_KEY, JSON.stringify(codeMemo)); } catch(e) {}
+    localOnly.forEach(k => fbdb.ref(CODE_MEMO_KEY + '/' + k).set(codeMemo[k]).catch(e => console.warn('番号のクラウド保存に失敗:', e)));
   });
 
   // 既存 localStorage データを Firebase に移行（初回のみ）
@@ -6065,10 +6098,10 @@ function showCleaningReminderForm(code) {
 
   const prop = properties.find(p => p.id === getBookingPropId(b));
   const propId = getBookingPropId(b);
-  // 物件ごとのキーボックス番号＝この端末に覚えさせた値だけ（公開しているコードには番号を書かない・2026-12-12）
-  // 初めての物件は空欄→入力してLINE文面を作ると、この端末（ブラウザ）に覚えて次から自動で入る
-  let defaultKeybox = '';
-  try { defaultKeybox = localStorage.getItem('keyboxMemo_' + String(propId)) || ''; } catch(e) {}
+  // 物件ごとのキーボックス番号・リネン庫などの番号＝クラウドに保存した値（公開しているコードには番号を書かない）
+  // 一度入れて文面を作ると、どの端末でも次から自動で入る（2026-12-13）
+  const defaultKeybox = getCodeMemo('kb_' + String(propId));
+  const defaultLinen  = getCodeMemo('linen_' + String(propId));
 
   // 予約情報
   const propName = prop ? prop.name : '物件';
@@ -6164,7 +6197,7 @@ function showCleaningReminderForm(code) {
       <!-- リネン庫などの番号（ECRUのみ） -->
       <div style="margin-bottom:14px">
         <div style="font-size:12px;font-weight:700;color:#555;margin-bottom:6px">🔢 リネン庫などの番号</div>
-        <input id="cr-linencode" type="text" inputmode="numeric" value="2586" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1.5px solid #e0e0e0;border-radius:10px;font-size:16px;font-weight:700;color:#333;text-align:center">
+        <input id="cr-linencode" type="text" inputmode="numeric" value="${defaultLinen}" style="width:100%;box-sizing:border-box;padding:10px 12px;border:1.5px solid #e0e0e0;border-radius:10px;font-size:16px;font-weight:700;color:#333;text-align:center">
       </div>
 
       <!-- トイレットペーパーの予備（ECRUのみ・次のゲストの人数×泊数で自動） -->
@@ -6286,8 +6319,14 @@ function generateCleaningReminderMsg(code) {
   const _curKidsL  = Number(b.children || 0) + Number(b.infants || 0);
   const _curTotalL = Number(b.adults || 0) + Number(b.children || 0);
   const keybox = (document.getElementById('cr-keybox')?.value || '').trim();
-  // 入れた番号はこの端末にだけ覚える（クラウドの同期には載せない・公開コードにも書かない）
-  if (keybox) { try { localStorage.setItem('keyboxMemo_' + String(propId), keybox); } catch(e) {} }
+  const _linenEl = document.getElementById('cr-linencode');
+  const _linenVal = (_linenEl?.value || '').trim();
+  // 番号が空のまま清掃スタッフに送らないよう止める
+  if (!keybox && !confirm('キーボックス番号が入っていません。\n番号なしで文面を作りますか？')) { document.getElementById('cr-keybox')?.focus(); return; }
+  if (_linenEl && !_linenVal && !confirm('リネン庫などの番号が入っていません。\n番号なしで文面を作りますか？')) { _linenEl.focus(); return; }
+  // 入れた番号はクラウドに覚える（どの端末でも次から自動で入る・公開コードには書かない）
+  if (keybox) setCodeMemo('kb_' + String(propId), keybox);
+  if (_linenVal) setCodeMemo('linen_' + String(propId), _linenVal);
   const shopNote = (document.getElementById('cr-shop-note')?.value || '').trim();
   const chk2 = bookingChecks[b.code] || {};
   const staffName2 = chk2.cleaningStaffName || '';
