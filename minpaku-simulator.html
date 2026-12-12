@@ -6065,11 +6065,10 @@ function showCleaningReminderForm(code) {
 
   const prop = properties.find(p => p.id === getBookingPropId(b));
   const propId = getBookingPropId(b);
-  // 物件ごとのデフォルトキーボックス番号
-  const defaultKeybox = _isEcruProp(prop) ? '3528'
-                      : propId === 1 ? '9968'
-                      : propId === 2 ? '8531'
-                      : String(propId) === '1790994662269' ? '5896' : '';  // ATTビル302（2026-11-11 オーナー）
+  // 物件ごとのキーボックス番号＝この端末に覚えさせた値だけ（公開しているコードには番号を書かない・2026-12-12）
+  // 初めての物件は空欄→入力してLINE文面を作ると、この端末（ブラウザ）に覚えて次から自動で入る
+  let defaultKeybox = '';
+  try { defaultKeybox = localStorage.getItem('keyboxMemo_' + String(propId)) || ''; } catch(e) {}
 
   // 予約情報
   const propName = prop ? prop.name : '物件';
@@ -6287,6 +6286,8 @@ function generateCleaningReminderMsg(code) {
   const _curKidsL  = Number(b.children || 0) + Number(b.infants || 0);
   const _curTotalL = Number(b.adults || 0) + Number(b.children || 0);
   const keybox = (document.getElementById('cr-keybox')?.value || '').trim();
+  // 入れた番号はこの端末にだけ覚える（クラウドの同期には載せない・公開コードにも書かない）
+  if (keybox) { try { localStorage.setItem('keyboxMemo_' + String(propId), keybox); } catch(e) {} }
   const shopNote = (document.getElementById('cr-shop-note')?.value || '').trim();
   const chk2 = bookingChecks[b.code] || {};
   const staffName2 = chk2.cleaningStaffName || '';
