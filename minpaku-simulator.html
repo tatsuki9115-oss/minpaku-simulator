@@ -7373,7 +7373,7 @@ function buildMsgBookingOptions() {
     const dates = okCin ? `${fmtOptDate(cin)}→${fmtOptDate(cout)}` : escHtml(rawCin);
     const search = `${r.guestName || ''} / ${rawCin} / ${propLabel}`;
     _msgPickItems.push({
-      code: String(r.code), group: 'req', propId: r.propId,
+      code: String(r.code), group: 'req', propId: r.propId, status: String(r.status || ''), recent: isRecentPendingRequest(r),
       cin: okCin ? cin : null, cout: cout, rawCin, propName: prop ? prop.name : '?', ch: _rCh, guest: r.guestName || '?',
       people, search: `${search} / ${_rCh} / ${okCin ? fmtOptDate(cin) + ' / ' + fmtOptDate(cout) : ''}`.toLowerCase()
     });
@@ -7385,6 +7385,18 @@ function buildMsgBookingOptions() {
     + (activeOptions ? `<optgroup label="これから・滞在中（チェックインが近い順）">${activeOptions}</optgroup>` : '')
     + (doneOptions ? `<optgroup label="済んだ予約（新しい順）">${doneOptions}</optgroup>` : '');
   return { html, count: all.length + reqs.length };
+}
+
+// 承認前の一覧のうち「最近動きがあるもの」か（2026-12-13 オーナー「リクエスト中はほとんどその日だけだから基本はなくていい」）
+// 予約リクエストは24時間で消えるが、問い合わせ（inquiry）は期限がなく、泊まる日が過ぎるまで残り続ける。
+// そこで、最後のメッセージから2日以内のものだけ上に出し、ほかは「動きのないものも見る」にたたむ。
+// 会話がまだ取り込まれていないときは、予約リクエストなら出す（来たばかりのことが多いため）
+function isRecentPendingRequest(r) {
+  const conv = getConversation(String(r.code));
+  if (!conv.length) return String(r.status || '') === 'request';
+  const last = new Date(conv[conv.length - 1].time);
+  if (isNaN(last)) return String(r.status || '') === 'request';
+  return (Date.now() - last.getTime()) <= 2 * 86400000;
 }
 
 // リクエストの一覧が変わったとき：選択肢だけ作り直し、選んでいた予約と検索の絞り込みは保つ
@@ -7424,6 +7436,7 @@ let _msgPickItems = [];        // buildMsgBookingOptions が作る（予約・�
 let _msgPickOpen = false;      // 選んだあとに「選び直す」を押したら true
 let _msgPickProp = '';         // 物件の絞り込み（'' = 全部）
 let _msgPickShowDone = false;  // 済んだ予約も出すか
+let _msgPickShowOldReq = false; // 動きのない古い問い合わせ・リクエストも出すか
 
 function renderMsgBookingPicker() {
   const box = document.getElementById('msg-booking-picker');
@@ -7444,7 +7457,7 @@ function renderMsgBookingPickerHtml(selCode, q) {
     const chLabel = it.ch === 'Booking.com' ? 'B.com' : it.ch;
     const nights = (it.cin && it.cout) ? Math.round((it.cout - it.cin) / 86400000) : 0;
     let badge = '';
-    if (it.group === 'req') badge = '<span class="mpk-badge req">⏳ リクエスト中</span>';
+    if (it.group === 'req') badge = it.status === 'inquiry' ? '<span class="mpk-badge req">💬 問い合わせ</span>' : '<span class="mpk-badge req">⏳ リクエスト中</span>';
     else if (it.group === 'done') badge = '<span class="mpk-badge">済み</span>';
     else if (it.cin) {
       const d = Math.round((it.cin - today) / 86400000);
@@ -7492,7 +7505,11 @@ function renderMsgBookingPickerHtml(selCode, q) {
 
   let html = chips;
   if (selected) html += `<div class="mpk-group">選んでいる予約</div>` + card(selected, 'sel');
-  if (reqs.length) html += `<div class="mpk-group">⏳ リクエスト中（承認前・予約には数えません）</div>` + reqs.map(it => card(it)).join('');
+  // 承認前の一覧は、最近動きがあるものだけ出す（検索したとき・ボタンを押したときは全部）
+  const reqsShown = (q || _msgPickShowOldReq) ? reqs : reqs.filter(it => it.recent);
+  const reqsHidden = reqs.length - reqsShown.length;
+  if (reqsShown.length) html += `<div class="mpk-group">⏳ リクエスト・問い合わせ（承認前・予約には数えません）</div>` + reqsShown.map(it => card(it)).join('');
+  if (reqsHidden > 0) html += `<button type="button" class="mpk-more" onclick="_msgPickShowOldReq=true;renderMsgBookingPicker()">動きのないものも見る（${reqsHidden}件）</button>`;
   if (active.length) html += `<div class="mpk-group">これから・滞在中（チェックインが近い順）</div>` + active.map(it => card(it)).join('');
   // 済んだ予約はふだんはたたむ（検索したときは出す）
   if (done.length) {
