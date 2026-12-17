@@ -5965,6 +5965,20 @@ function _isEcruProp(prop) {
   const n = ((prop && prop.name) || '').toLowerCase();
   return n.includes('ecru') || n.includes('国領') || n.includes('kokuryo');
 }
+// ATTビルの301と302は同じ3階の隣どうし＝清掃スタッフが取り違えないよう、LINE文に色・部屋番号・場所を入れる（2026-12-17 オーナー）
+// 色は予約カードの物件の色に合わせた（301＝オレンジ・302＝緑）
+function _attRoomInfo(propId) {
+  return {
+    '1':             { no: '301', mark: '🟠', color: '#F07C3F', place: '3階に上がって、右に曲がった【1番目】の部屋', other: '302号室（2番目の部屋）' },
+    '1790994662269': { no: '302', mark: '🟢', color: '#0E9F6E', place: '3階に上がって、右に曲がった【2番目】の部屋', other: '301号室（1番目の部屋）' },
+  }[String(propId)] || null;
+}
+// LINE文を作る画面の物件名（ATTの2部屋だけ色つきの札にする）
+function _linePropBadge(propId, propName) {
+  const r = _attRoomInfo(propId);
+  if (!r) return `<span style="font-size:11px;font-weight:500;color:#888;margin-left:6px">${propName}</span>`;
+  return `<span style="display:inline-block;font-size:13px;font-weight:800;color:white;background:${r.color};border-radius:8px;padding:2px 10px;margin-left:8px">ATT ${r.no}</span>`;
+}
 function _lineFmtDate(dateStr) {
   if (!dateStr) return '不明';
   const dayNames = ['日','月','火','水','木','金','土'];
@@ -6003,7 +6017,7 @@ function showLineTypeModal(code) {
   const currentInfo = b ? `
     <div style="background:#f5faff;border:1.5px solid #cfe2ff;border-radius:10px;padding:10px 12px;margin-bottom:10px">
       <div style="font-size:10px;font-weight:800;color:#1565C0;margin-bottom:4px">📌 今回の予約</div>
-      <div style="font-size:13px;font-weight:700;color:#1a1a2e;margin-bottom:2px">${escHtml(b.guestName||'ゲスト')}<span style="font-size:11px;font-weight:500;color:#888;margin-left:6px">${propName}</span></div>
+      <div style="font-size:13px;font-weight:700;color:#1a1a2e;margin-bottom:2px">${escHtml(b.guestName||'ゲスト')}${_linePropBadge(getBookingPropId(b), propName)}</div>
       <div style="font-size:12px;color:#555">🔑 ${_lineFmtDate(b.checkin)} → 🚪 ${_lineFmtDate(coStr)}（${b.nights}泊）</div>
       <div style="font-size:11px;color:#888;margin-top:2px">👥 ${_lineGuestStr(b)}</div>
     </div>` : '';
@@ -6064,11 +6078,13 @@ function generateBookingLineMsg(code) {
   // staffNameに既に「さん」が含まれている場合は重複しないように除去
   const cleanStaffName = staffName.replace(/さん$/, '').trim();
   const lines = [];
+  const room = _attRoomInfo(propId);
+  if (room) lines.push(`${room.mark} ATTビル【${room.no}号室】${room.mark}`);
   if (cleanStaffName) lines.push(`${cleanStaffName}さん、${greeting}`);
   else lines.push(greeting);
   lines.push('清掃スケジュールのご確認をお願いします🙏');
   lines.push('');
-  lines.push(`🏠✨ ${propName}`);
+  lines.push(room ? `🏠 ${room.no}号室＝${room.place}` : `🏠✨ ${propName}`);
   lines.push('');
   // 清掃依頼はチェックアウト情報のみ（次のチェックインは不要）
   lines.push(`🚪【チェックアウト 10:00】`);
@@ -6077,7 +6093,7 @@ function generateBookingLineMsg(code) {
   lines.push('');
   // チェックアウト当日に清掃できるか確認
   const coDay = coStr.split('/').map(Number)[2];
-  lines.push(`${coDay}日に清掃入れますか？`);
+  lines.push(room ? `${coDay}日に【${room.no}号室】の清掃入れますか？` : `${coDay}日に清掃入れますか？`);
   lines.push('もし難しい場合は入れるタイミングを教えてください😊');
   lines.push('お返事お待ちしています！');
 
@@ -6133,7 +6149,7 @@ function showCleaningReminderForm(code) {
   const currentInfo = `
     <div style="background:#f5faff;border:1.5px solid #cfe2ff;border-radius:10px;padding:10px 12px;margin-bottom:10px">
       <div style="font-size:10px;font-weight:800;color:#1565C0;margin-bottom:4px">📌 今回の予約</div>
-      <div style="font-size:13px;font-weight:700;color:#1a1a2e;margin-bottom:2px">${escHtml(b.guestName||'ゲスト')}<span style="font-size:11px;font-weight:500;color:#888;margin-left:6px">${propName}</span></div>
+      <div style="font-size:13px;font-weight:700;color:#1a1a2e;margin-bottom:2px">${escHtml(b.guestName||'ゲスト')}${_linePropBadge(getBookingPropId(b), propName)}</div>
       <div style="font-size:12px;color:#555">🔑 ${_lineFmtDate(b.checkin)} → 🚪 ${_lineFmtDate(coStr)}（${b.nights}泊）</div>
       <div style="font-size:11px;color:#888;margin-top:2px">👥 ${_lineGuestStr(b)}</div>
     </div>`;
@@ -6339,11 +6355,18 @@ function generateCleaningReminderMsg(code) {
   // staffNameに既に「さん」が含まれている場合は重複しないように除去
   const cleanStaffName2 = staffName2.replace(/さん$/, '').trim();
   const lines = [];
+  const room = _attRoomInfo(propId);
+  if (room) lines.push(`${room.mark} ATTビル【${room.no}号室】${room.mark}`);
   if (cleanStaffName2) lines.push(`${cleanStaffName2}さん、${greeting}`);
   else lines.push(greeting);
   lines.push(`${_lineFmtDate(coStr)}チェックアウト分の清掃についてご確認ください🙏`);
   lines.push('');
-  lines.push(`🏠✨ ${propName}`);
+  if (room) {
+    lines.push(`🏠 ${room.no}号室＝${room.place}`);
+    lines.push(`⚠️ ${room.other}とお間違えのないようお願いします`);
+  } else {
+    lines.push(`🏠✨ ${propName}`);
+  }
   lines.push('');
   lines.push(`🚪【チェックアウト 10:00】`);
   lines.push(`📅 ${_lineFmtDate(coStr)}`);
@@ -6405,7 +6428,7 @@ function generateCleaningReminderMsg(code) {
   } else {
     lines.push(`🗑️ ゴミ袋：${st.trash === 'biz' ? '事業用' : '透明'}`);
     // キーボックス
-    if (keybox) lines.push(`🔐 キーボックス：${keybox}`);
+    if (keybox) lines.push(`🔐 ${room ? room.no + '号室の' : ''}キーボックス：${keybox}`);
     // ATTビル302は折り鶴・メッセージカードを置かない／シングル用のリネンは敷布団セットと同じ収納袋（2026-11-18 オーナー）
     const _isAtt302 = String(propId) === '1790994662269';
     if (!_isAtt302) lines.push(`💌 メッセージカード：${st.card === 'en' ? '英語' : '日本語'}`);
