@@ -1155,6 +1155,7 @@ fbauth.onAuthStateChanged(user => {
     if (!firebaseSyncInitialized) {
       firebaseSyncInitialized = true;
       initFirebaseSync();
+      setTimeout(() => loadSeisouExpenses(true), 0); // 清掃アプリの立て替え・追加を読む（2026-12-28）
     }
     // Webアプリから支払明細のために開かれたとき（#paystmt=…・Chrome/Safari）は、同じ明細の入力画面を出す。
     // ログインの知らせが読み込みの途中で届いても困らないよう、読み込みが終わってから呼ぶ（setTimeout）
@@ -2422,6 +2423,7 @@ function renderCalendarTab() {
                 <span style="font-size:11px;color:#555">🛒 消耗品</span>
                 <input type="text" inputmode="numeric" pattern="[0-9]*" value="${dispSupplies}" placeholder="0" style="width:74px;padding:4px 7px;border:1.5px solid #e0e0e0;border-radius:7px;font-size:12px;text-align:right;color:#333;box-sizing:border-box" oninput="updateBookingCost('${b.code}','suppliesFee',this.value)" onblur="saveBookingChecks()">
                 <span style="font-size:11px;color:#999">円</span>
+                <input type="text" value="${escHtml(String(chk.suppliesMemo||''))}" placeholder="買った物の名前（支払明細に記載）" style="grid-column:1/4;padding:4px 7px;border:1.5px solid #e0e0e0;border-radius:7px;font-size:12px;color:#333;box-sizing:border-box;width:100%;margin-top:1px" oninput="updateBookingCost('${b.code}','suppliesMemo',this.value)" onblur="saveBookingChecks()">
                 <span style="font-size:11px;color:#555">💡 その他（明細あり）</span>
                 <input type="text" inputmode="numeric" pattern="[0-9]*" value="${dispOtherFee}" placeholder="0" style="width:74px;padding:4px 7px;border:1.5px solid #e0e0e0;border-radius:7px;font-size:12px;text-align:right;color:#333;box-sizing:border-box" oninput="updateBookingCost('${b.code}','otherFee',this.value)" onblur="saveBookingChecks()">
                 <span style="font-size:11px;color:#999">円</span>
@@ -3941,6 +3943,7 @@ function showActualCostModal(year, month, propId) {
 
     const parts = b.checkin.split('/');
     const dateLabel = `${parseInt(parts[1])}/${parseInt(parts[2])}`;
+    if (chk.suppliesMemo) memoLines.push(`${dateLabel} ${b.guestName || ''}：${chk.suppliesMemo}`);
     if (chk.otherMemo)    memoLines.push(`${dateLabel} ${b.guestName || ''}：${chk.otherMemo}`);
     if ((parseInt(chk.extraFee) || 0) > 0) memoLines.push(`${dateLabel} ${b.guestName || ''}：追加 ${chk.extraMemo || ''} ${(parseInt(chk.extraFee) || 0).toLocaleString('ja-JP')}円`);
     if (_staff2Fee > 0)   memoLines.push(`${dateLabel} ${b.guestName || ''}：2人目 ${chk.staff2Type || 'その他'}（${chk.staff2Name || '担当未設定'}）${_staff2Fee.toLocaleString('ja-JP')}円${chk.staff2Memo ? ' ' + chk.staff2Memo : ''}`);
@@ -5163,6 +5166,7 @@ function _setPaid(keys, on) {
   keys.forEach(k => {
     const it = _payListItems[k];
     if (!it) return;
+    if (on && it.paid && it.left === 0) return; // もう払ってある分の日付を書き換えない
     const mark = on ? { d, a: it.pay.total } : null;
     const [id, which] = k.split('|');
     if (id.startsWith('spot:')) { const w = getSpotWork(id); if (w) { w.paid = mark; sp = true; } }
@@ -5202,7 +5206,8 @@ function renderUnpaidCard() {
   const yen = v => (v < 0 ? '−' : '') + Math.abs(v).toLocaleString('ja-JP') + '円';
   const md = iso => { const p = iso.split('-').map(Number); return `${p[1]}/${p[2]}`; };
   const thisYm = _todayIso().slice(0, 7);
-  const isOpenItem = it => !it.paid || it.left !== 0;
+  const expIdx = _expIndex();
+  const isOpenItem = it => !it.paid || it.left !== 0 || expHasDiff(it, expIdx);
   const open = items.filter(isOpenItem), done = items.filter(it => !isOpenItem(it));
   const bankNext = open.filter(it => it.method === 'bank' && it.date.slice(0, 7) === thisYm); // まだ締め前
   const nowItems = open.filter(it => !bankNext.includes(it));
@@ -5220,6 +5225,7 @@ function renderUnpaidCard() {
       <span ${it.code ? `onclick="gotoCalendarFromAlert('${it.ci}','${it.code}')" style="font-weight:700;color:#2563EB;cursor:pointer;text-decoration:underline"` : 'style="font-weight:700"'}>${md(it.date)} ${escHtml(it.prop)}</span>　${escHtml(lineOf(it))}
       ${it.paid && it.left !== 0 ? `<div style="font-weight:700;color:#B45309">${md(it.paid.d)}に${yen(parseInt(it.paid.a) || 0)}を支払い済み。そのあと金額が変わりました（差額 ${yen(it.left)}）</div>` : ''}
       ${!it.paid && it.left < 0 ? `<div style="font-weight:700;color:#B45309">現金で渡した分のほうが多くなっています</div>` : ''}
+      ${expBoxOf(it, expIdx)}
     </div>`;
   const row = (name, list, o) => {
     o = o || {};
@@ -5228,7 +5234,7 @@ function renderUnpaidCard() {
       <div style="display:flex;align-items:center;gap:8px">
         <span style="flex:1;min-width:0;font-size:14px;font-weight:800;color:#1C1C1E">${escHtml(name)}${o.sub ? `<span style="font-size:12px;font-weight:700;color:#777">　${o.sub}</span>` : ''}</span>
         <span style="font-size:15px;font-weight:800;color:${o.done ? '#777' : '#1C1C1E'};white-space:nowrap">${yen(o.done ? list.reduce((t, x) => t + x.pay.total, 0) : sum(list))}</span>
-        ${o.noBtn ? '' : `<button onclick="${o.done ? 'unmarkPaid' : 'markPaid'}(this)" ${attr} style="min-height:40px;padding:0 13px;font-size:13px;font-weight:800;border-radius:10px;cursor:pointer;white-space:nowrap;${o.done ? 'background:white;color:#666;border:1.5px solid #C8C5C0' : 'background:#1C1C1E;color:white;border:none'}">${o.done ? '元に戻す' : '払った'}</button>`}
+        ${o.noBtn || (!o.done && list.every(x => x.paid && x.left === 0)) ? '' : `<button onclick="${o.done ? 'unmarkPaid' : 'markPaid'}(this)" ${attr} style="min-height:40px;padding:0 13px;font-size:13px;font-weight:800;border-radius:10px;cursor:pointer;white-space:nowrap;${o.done ? 'background:white;color:#666;border:1.5px solid #C8C5C0' : 'background:#1C1C1E;color:white;border:none'}">${o.done ? '元に戻す' : '払った'}</button>`}
       </div>
       ${o.pick ? `<select aria-label="${escHtml(name)}の支払い方法" data-name="${escHtml(name)}" onchange="setStaffPayMethod(this.dataset.name,this.value);keepScroll(()=>renderDashboard())" style="width:100%;margin-top:6px;min-height:40px;padding:4px 8px;border:1.5px solid #F59E0B;border-radius:10px;font-size:13px;color:#333;background:white">${payMethodOptions('')}</select>` : ''}
       ${list.map(detail).join('')}
@@ -5239,7 +5245,8 @@ function renderUnpaidCard() {
   const monthOf = it => Number(it.date.slice(5, 7));
 
   const unset = nowItems.filter(it => !it.method), pp = nowItems.filter(it => it.method === 'paypay'), bank = nowItems.filter(it => it.method === 'bank');
-  let body = '';
+  let body = expNoticeHtml(expIdx);
+  const diffN = open.filter(it => expHasDiff(it, expIdx)).length;
   if (unset.length) body += head('⚠️ 支払い方法が決まっていない人', '#B45309') + group(unset, it => it.name).map(g => row(g[0].name, g, { pick: true })).join('');
   if (pp.length) body += head('PayPay（清掃のたびに払う）') + pp.map(it => row(it.name, [it])).join('');
   if (bank.length) body += head('銀行振込（締め済み・今月払う）') + group(bank, it => it.name + it.date.slice(0, 7)).map(g => row(g[0].name, g, { sub: `${monthOf(g[0])}月分・${g.length}件` })).join('');
@@ -5252,9 +5259,254 @@ function renderUnpaidCard() {
   return `<details class="card" ${_unpaidOpen ? 'open' : ''} ontoggle="if(event.target===this)_unpaidOpen=this.open" style="margin-bottom:12px;padding:12px 14px${alertOn ? ';border:2px solid #F59E0B' : ''}">
     <summary style="cursor:pointer;font-size:14px;font-weight:800;color:#1C1C1E;line-height:1.6">💴 清掃スタッフへの未払い ${alertOn ? `${yen(sum(nowItems))}<span style="font-size:12px;color:#777">（${nowItems.length}件）</span>` : 'なし'}
       ${bankNext.length ? `<span style="display:block;font-size:12px;font-weight:700;color:#777;padding-left:16px">${Number(thisYm.slice(5)) % 12 + 1}月に振り込む分 ${yen(sum(bankNext))}（${bankNext.length}件）</span>` : ''}
+      ${diffN ? `<span style="display:block;font-size:12px;font-weight:700;color:#B45309;padding-left:16px">⚠️ 清掃アプリの金額と確かめるもの ${diffN}件</span>` : ''}
+      ${body.includes('決められない') || _expErr ? `<span style="display:block;font-size:12px;font-weight:700;color:#B45309;padding-left:16px">⚠️ 清掃アプリの立て替えで確かめることがあります</span>` : ''}
     </summary>
     ${body}
   </details>`;
+}
+
+// ==================== 💴 清掃アプリの「立て替え・追加」を自動で入れる（2026-12-28 オーナー） ====================
+// 清掃スタッフが清掃アプリで入れた金額とレシートを読み（読むだけの入口・ログイン中の本人だけ）、予約の実費入力に入れる。
+// ・どの予約の分かは「物件＋清掃日」で決める（名前は清掃アプリとシミュで違うので使わない）。決められないときは入れずに知らせる
+// ・空いている欄と、前に清掃アプリから入れたままの欄だけに入れる。手で入れた金額と違うときは入れずに選んでもらう
+// ・「払った」の印（paid1/paid2）には触らない
+// ・予約の appExp ＝ 最後に取り込んだ内容 { id, at:スタッフが送った時刻, by, laundry, supplies, … , keep:今のままにした }
+const EXP_START = '2026-12-29'; // この日の清掃から「入力がまだです」を出す（読み込むのは、これより前の分も）
+const EXP_FIELDS = [
+  { f: 'laundryFee',  s: 'laundry',  label: 'ランドリー' },
+  { f: 'suppliesFee', s: 'supplies', label: '消耗品', fm: 'suppliesMemo', sm: 'suppliesMemo' },
+  { f: 'extraFee',    s: 'extra',    label: '追加',   fm: 'extraMemo',    sm: 'extraMemo' },
+  { f: 'otherFee',    s: 'other',    label: 'その他', fm: 'otherMemo',    sm: 'otherMemo' },
+];
+let _expItems = null;  // 清掃アプリから読んだもの（null＝まだ読めていない）
+let _expErr = '';
+let _expBusy = false, _expAt = 0;
+const _expInt = v => parseInt(v) || 0;
+const _expYen = v => _expInt(v).toLocaleString('ja-JP');
+
+// どの予約の分か：同じ物件で、清掃日の当日〜3日前にチェックアウトした、いちばん近い予約。同じ日に2つあるときは決めない
+function _expFindBooking(e) {
+  const day = 86400000, d = Date.parse(e.date);
+  const c = getAllBookings()
+    .filter(b => b.code && b.checkin && SEISOU_PROP_MAP[String(getBookingPropId(b))] === e.property)
+    .map(b => ({ b, gap: (d - Date.parse(_isoOf(getCheckout(b)))) / day }))
+    .filter(x => x.gap >= 0 && x.gap <= 3)
+    .sort((x, y) => x.gap - y.gap);
+  if (!c.length || (c[1] && c[1].gap === c[0].gap)) return null;
+  return c[0].b;
+}
+// 予約ごとにまとめる。1つの清掃に金額入りが2つ届いたら multi（入れずに知らせる）
+function _expIndex() {
+  const byCode = {}, orphans = [];
+  (_expItems || []).forEach(e => {
+    const b = _expFindBooking(e);
+    if (b) (byCode[b.code] = byCode[b.code] || []).push(e);
+    else if (!e.none) orphans.push(e);
+  });
+  const out = {};
+  Object.keys(byCode).forEach(code => {
+    const all = byCode[code], paid = all.filter(e => !e.none);
+    out[code] = paid.length > 1 ? { multi: paid } : { e: paid[0] || all[all.length - 1] };
+  });
+  return { map: out, orphans };
+}
+// 取り込めるか調べる。diffs＝手で入れた金額と食い違う欄
+function _expPlan(chk, e) {
+  const prev = chk.appExp || null;
+  if (prev && prev.id === e.sessionId && prev.at === e.updatedAt) return { done: true, keep: !!prev.keep, diffs: [] };
+  const diffs = [], keepOwner = [];
+  EXP_FIELDS.forEach(x => {
+    const cur = chk[x.f], app = _expInt(e[x.s]);
+    const empty = x.f === 'laundryFee' ? cur == null : !_expInt(cur);
+    const mine = prev && !prev.keep && _expInt(cur) === _expInt(prev[x.s]) && cur != null; // 前に清掃アプリから入れたまま
+    if (empty || mine || _expInt(cur) === app) return;
+    // 追加はオーナーが約束した金額なので、スタッフが入れ忘れていてもオーナーの入力を残す
+    if (x.f === 'extraFee' && app === 0) { keepOwner.push(x.f); return; }
+    diffs.push(x.f);
+  });
+  return { done: false, keep: false, diffs, keepOwner };
+}
+function _expWrite(code, patch) {
+  if (!bookingChecks[code]) bookingChecks[code] = {};
+  Object.assign(bookingChecks[code], patch);
+  try { localStorage.setItem(KEYS.bookingChecks, JSON.stringify(bookingChecks)); } catch (e) {}
+  // ★全体を上書きせず、この予約の変わった項目だけをクラウドに書く（ほかの端末の入力を消さない）
+  return fbdb.ref(KEYS.bookingChecks + '/' + code).update(patch).catch(err => console.warn('立て替えの保存に失敗:', err));
+}
+function _expRecord(e, keep) {
+  const r = { id: e.sessionId, at: e.updatedAt, by: String(e.staffName || '') };
+  EXP_FIELDS.forEach(x => { r[x.s] = _expInt(e[x.s]); if (x.sm) r[x.sm] = String(e[x.sm] || ''); });
+  if (keep) r.keep = true;
+  return r;
+}
+function _expApply(code, e, plan) {
+  const chk = bookingChecks[code] || {}, prev = chk.appExp || {}, patch = {};
+  EXP_FIELDS.forEach(x => {
+    if ((plan.keepOwner || []).includes(x.f)) return;
+    const app = _expInt(e[x.s]);
+    patch[x.f] = x.f === 'laundryFee' ? app : (app || null); // ランドリーの0は「なかった」。空欄（目安の金額）と区別する
+    if (!x.fm) return;
+    const a = String(e[x.sm] || ''), c = String(chk[x.fm] || ''), p = String(prev[x.sm] || '');
+    let m;
+    if (!c || c === p || plan.diffs.includes(x.f)) m = a;
+    else if (p && c.includes(p)) m = c.replace(p, a).replace(/^／|／$/g, '');
+    else m = !a || c.includes(a) ? c : `${c}／${a}`;     // 先に書いてあったメモは消さない
+    patch[x.fm] = m || null;
+  });
+  patch.appExp = _expRecord(e, false);
+  return _expWrite(code, patch);
+}
+function _expRefresh() {
+  keepScroll(() => renderDashboard());
+  if (!isEditingBookingCard()) keepScroll(() => renderCalendarTab());
+}
+
+function _expTyping() {
+  const el = document.activeElement;
+  return !!el && /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName);
+}
+
+async function loadSeisouExpenses(force) {
+  if (_expBusy || (!force && Date.now() - _expAt < 60000)) return;
+  const user = fbauth.currentUser;
+  if (!user) return;
+  _expBusy = true;
+  try {
+    // 手元の古いデータの上に書かないよう、クラウドのデータが届くのを待ってから始める
+    await Promise.all([KEYS.properties, KEYS.airbnb, KEYS.bookingCom, KEYS.listingMap, KEYS.bookingChecks].map(k => fbdb.ref(k).once('value')));
+    const d = new Date(Date.now() - 75 * 86400000), since = _isoOf(`${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`);
+    const idToken = await user.getIdToken();
+    const res = await fetch(`${SEISOU_APP_URL}/api/purchase-export/expenses?since=${since}`, { headers: { Authorization: `Bearer ${idToken}` } });
+    if (!res.ok) throw new Error('エラー ' + res.status);
+    const items = (await res.json()).items || [];
+    // ★入力の途中に取り込むと、まだ保存していない数字がクラウドのデータで上書きされて消える。打ち終わるまで待つ
+    while (_expTyping()) await new Promise(r => setTimeout(r, 700));
+    _expItems = items;
+    _expErr = '';
+    const { map } = _expIndex();
+    Object.keys(map).forEach(code => {
+      const e = map[code].e;
+      if (!e) return;
+      const plan = _expPlan(bookingChecks[code] || {}, e);
+      if (!plan.done && !plan.diffs.length) _expApply(code, e, plan);
+    });
+  } catch (err) {
+    _expErr = (err && /^エラー/.test(err.message)) ? err.message : '通信エラー';
+  }
+  _expAt = Date.now();
+  _expBusy = false;
+  if (!_expTyping()) _expRefresh();
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') loadSeisouExpenses(); });
+
+// 食い違いの「アプリの金額にする」「今のままにする」
+function expChoose(code, useApp) {
+  const x = _expIndex().map[code];
+  if (!x || !x.e) return;
+  if (useApp) {
+    const chk = bookingChecks[code] || {};
+    const plan = chk.appExp && chk.appExp.keep ? _expPlan(Object.assign({}, chk, { appExp: null }), x.e) : _expPlan(chk, x.e);
+    _expApply(code, x.e, plan);
+    showToast('清掃アプリの金額にしました', 'success');
+  } else {
+    _expWrite(code, { appExp: _expRecord(x.e, true) });
+    showToast('今の金額のままにしました', 'success');
+  }
+  _expRefresh();
+}
+const _expAckKey = e => `exp_ack_${e.sessionId}_${e.updatedAt}`;
+function expAck(key) { try { localStorage.setItem(key, '1'); } catch (e) {} keepScroll(() => renderDashboard()); }
+
+function _expText(e) {
+  return EXP_FIELDS.filter(x => _expInt(e[x.s])).map(x => `${x.label} ${_expYen(e[x.s])}円${x.sm && e[x.sm] ? `（${e[x.sm]}）` : ''}`).join('・') || 'なし';
+}
+function _expReceiptLink(e) {
+  return e.photoIds && e.photoIds.length
+    ? `<button onclick="showExpReceipts('${e.photoIds.map(Number).join(',')}')" style="display:block;border:none;background:none;padding:6px 0 2px;font-size:13px;font-weight:700;color:#2563EB;text-decoration:underline;cursor:pointer">🧾 レシート${e.photoIds.length}枚を見る</button>` : '';
+}
+const _expBoxHtml = (bg, color, inner) => `<div style="font-size:12.5px;font-weight:700;line-height:1.6;border-radius:10px;padding:8px 11px;margin-top:6px;background:${bg};color:${color}">${inner}</div>`;
+
+// 未払い一覧の1件ごとに出す、清掃アプリの内容
+function expBoxOf(it, index) {
+  if (!it.code || !it.key.endsWith('|1') || !_expItems) return '';
+  const x = index.map[it.code], chk = bookingChecks[it.code] || {};
+  if (!x) {
+    return it.date >= EXP_START && !it.paid && it.pay.laundryIsDefault
+      ? _expBoxHtml('#F2F4F7', '#555', '⏳ 立て替え・追加の入力がまだです。払う前に確かめてください') : '';
+  }
+  if (x.multi) {
+    return _expBoxHtml('#FBF1DF', '#8A5510', `⚠️ この清掃に2つ届いています。カレンダーの実費入力で手で入れてください${x.multi.map(e =>
+      `<div style="margin-top:4px">${escHtml(e.staffName)}さん：${escHtml(_expText(e))}${_expReceiptLink(e)}</div>`).join('')}`);
+  }
+  const e = x.e, plan = _expPlan(chk, e), code = escHtml(it.code);
+  const btn = (label, use, dark) => `<button onclick="expChoose('${code}',${use})" style="flex:1;min-height:40px;border-radius:9px;font-size:13px;font-weight:700;cursor:pointer;${dark ? 'background:#1C1C1E;color:white;border:none' : 'background:white;color:#444;border:1.5px solid #C8C5C0'}">${label}</button>`;
+  if (!plan.done && plan.diffs.length) {
+    // 変わる欄を全部出す（「その他」が消えて「追加」に移るだけ、のような場合も分かるように）。約束の追加を残すときは数えない
+    const moved = EXP_FIELDS.filter(f => !(plan.keepOwner || []).includes(f.f));
+    const nowOf = f => f.f === 'laundryFee' ? it.pay.laundryFee : _expInt(chk[f.f]);
+    const tot = fn => moved.reduce((n, f) => n + fn(f), 0);
+    const names = moved.filter(f => nowOf(f) !== _expInt(e[f.s])).map(f => `${f.label}：今 ${_expYen(nowOf(f))}円 → アプリ ${_expYen(e[f.s])}円`).join('<br>')
+      + `<br>合計：今 ${_expYen(tot(nowOf))}円 → アプリ ${_expYen(tot(f => _expInt(e[f.s])))}円`;
+    return _expBoxHtml('#FBF1DF', '#8A5510', `⚠️ 清掃アプリの金額と違います（${escHtml(e.staffName)}さんが入力）<br>${names}<div style="font-weight:500">アプリの内容：${escHtml(_expText(e))}</div>${_expReceiptLink(e)}
+      <div style="display:flex;gap:8px;margin-top:6px">${btn('アプリの金額にする', true, true)}${btn('今のままにする', false, false)}</div>`);
+  }
+  if (!plan.done) return ''; // 取り込みの途中
+  if (plan.keep) {
+    return _expBoxHtml('#F2F4F7', '#555', `清掃アプリの金額は使わず、今の金額のままにしています<div style="font-weight:500">アプリの内容：${escHtml(_expText(e))}</div>${_expReceiptLink(e)}<div style="display:flex;margin-top:6px">${btn('やっぱりアプリの金額にする', true, false)}</div>`);
+  }
+  if (e.none) return _expBoxHtml('#E6F5EE', '#0E7A54', `📱 清掃アプリ：立て替え・追加なし（${escHtml(e.staffName)}さん）`);
+  const memos = [e.suppliesMemo, e.otherMemo].filter(Boolean).join('・');
+  const edited = EXP_FIELDS.some(f => _expInt(chk[f.f]) !== _expInt(e[f.s]));
+  return _expBoxHtml('#E6F5EE', '#0E7A54', `📱 清掃アプリから入れました（${escHtml(e.staffName)}さん${memos ? '・' + escHtml(memos) : ''}）
+    ${_expInt(e.extra) ? `<div>➕ 追加 ${_expYen(e.extra)}円「${escHtml(e.extraMemo)}」${it.paid ? '' : '＝約束した金額か確かめてください'}</div>` : ''}
+    ${!_expInt(e.laundry) ? `<div>🌀 ランドリーは0円で届いています${it.paid ? '' : '（入れ忘れでないか確かめてください）'}</div>` : ''}
+    ${edited ? `<div style="font-weight:500;color:#555">アプリの内容（${escHtml(_expText(e))}）と、今の金額が違います（手で入れた分があります）</div>` : ''}${_expReceiptLink(e)}`);
+}
+function expHasDiff(it, index) {
+  const x = it.code && it.key.endsWith('|1') ? index.map[it.code] : null;
+  if (!x) return false;
+  if (x.multi) return !it.paid;
+  const p = _expPlan(bookingChecks[it.code] || {}, x.e);
+  return !p.done && p.diffs.length > 0;
+}
+// どの清掃の分か決められなかったもの・読めなかったときの知らせ
+function expNoticeHtml(index) {
+  let h = '';
+  if (_expErr) h += _expBoxHtml('#FCECEC', '#B42318', `⚠️ 清掃アプリの立て替えを読めませんでした（${escHtml(_expErr)}）<button onclick="loadSeisouExpenses(true)" style="display:block;margin-top:6px;min-height:36px;padding:0 14px;border-radius:9px;border:1.5px solid #E5B4B0;background:white;color:#B42318;font-size:13px;font-weight:700;cursor:pointer">もう一度読む</button>`);
+  index.orphans.forEach(e => {
+    const key = _expAckKey(e);
+    try { if (localStorage.getItem(key)) return; } catch (err) {}
+    const prop = properties.find(p => SEISOU_PROP_MAP[String(p.id)] === e.property), d = e.date.split('-').map(Number);
+    h += _expBoxHtml('#FBF1DF', '#8A5510', `⚠️ どの予約の清掃か決められない立て替え・追加があります<div style="font-weight:500">${d[1]}/${d[2]} ${escHtml(prop ? prop.name : e.property)}　${escHtml(e.staffName)}さん：${escHtml(_expText(e))}</div>${_expReceiptLink(e)}<div style="font-weight:500">カレンダーの実費入力か、スポット作業に手で入れてください</div>
+      <button onclick="expAck('${escHtml(key)}')" style="margin-top:6px;min-height:36px;padding:0 14px;border-radius:9px;border:1.5px solid #C8C5C0;background:white;color:#444;font-size:13px;font-weight:700;cursor:pointer">手で入れたので消す</button>`);
+  });
+  return h;
+}
+
+async function showExpReceipts(ids) {
+  const ov = document.createElement('div');
+  ov.style.cssText = 'position:fixed;inset:0;background:rgba(10,12,18,.92);z-index:9999;overflow:auto;padding:20px;text-align:center';
+  ov.innerHTML = `<button style="position:sticky;top:0;min-height:44px;padding:0 26px;border:none;border-radius:11px;background:white;color:#1C1C1E;font-size:15px;font-weight:700;cursor:pointer">✕ 閉じる</button><div style="color:white;font-size:14px;margin:14px 0">読み込み中…</div>`;
+  const urls = [], close = () => { urls.forEach(u => URL.revokeObjectURL(u)); ov.remove(); };
+  ov.querySelector('button').onclick = close;
+  ov.onclick = ev => { if (ev.target === ov) close(); };
+  document.body.appendChild(ov);
+  const box = ov.querySelector('div');
+  try {
+    const idToken = await fbauth.currentUser.getIdToken();
+    const got = await Promise.all(String(ids).split(',').map(async id => {
+      const r = await fetch(`${SEISOU_APP_URL}/api/purchase-export/expense-photo?id=${id}`, { headers: { Authorization: `Bearer ${idToken}` } });
+      return r.ok ? URL.createObjectURL(await r.blob()) : null;
+    }));
+    box.textContent = '';
+    got.forEach(u => {
+      if (!u) { const p = document.createElement('p'); p.textContent = '読めなかった写真があります'; box.appendChild(p); return; }
+      urls.push(u);
+      const im = new Image(); im.src = u; im.alt = 'レシート'; im.style.cssText = 'max-width:100%;border-radius:10px;margin-bottom:12px';
+      box.appendChild(im);
+    });
+  } catch (e) { box.textContent = 'レシートを読めませんでした（通信エラー）'; }
 }
 
 // ==================== スポット作業カード（ホーム最下部） ====================
@@ -7091,7 +7343,7 @@ function toggleCheckStaffFromList(code, staffName) {
 function updateBookingCost(code, field, val) {
   if (!bookingChecks[code]) bookingChecks[code] = {};
   // メモ欄・2人目スタッフの名前/業務種別はテキストのまま保存
-  if (field === 'otherMemo' || field === 'otherMemoOff' || field === 'extraMemo' || field === 'staff2Name' || field === 'staff2Type' || field === 'staff2Memo') {
+  if (field === 'otherMemo' || field === 'otherMemoOff' || field === 'extraMemo' || field === 'suppliesMemo' || field === 'staff2Name' || field === 'staff2Type' || field === 'staff2Memo') {
     bookingChecks[code][field] = String(val);
     return;
   }
@@ -7394,7 +7646,18 @@ function generatePaymentStatement(code, which) {
   const spotDateSlash = (sw && sw.date) ? String(sw.date).split('-').map(Number).join('/') : '';
 
   // 備考
-  const expenseNotes = [laundryFee > 0 ? `コインランドリー ${laundryFee.toLocaleString('ja-JP')}円` : '', suppliesFee > 0 ? `消耗品 ${suppliesFee.toLocaleString('ja-JP')}円` : '', otherFee > 0 ? `その他 ${otherFee.toLocaleString('ja-JP')}円` : ''].filter(Boolean).join('<br>');
+  // 予約に書いたメモも載せる（2026-12-28 オーナー）。それまで「その他」のメモはどこにも出ていなかった
+  const _withMemo = (label, v, m) => `${label} ${v.toLocaleString('ja-JP')}円${String(m || '').trim() ? `（${escHtml(String(m).trim())}）` : ''}`;
+  // 金額の欄が空のまま、メモだけ書いてあるもの（例：消耗品の金額だけ入れて、品名は「その他」のメモに書いた）
+  const _looseMemos = (sw || isSecond) ? [] : [[otherFee, chk.otherMemo], [suppliesFee, chk.suppliesMemo], [extraFee, chk.extraMemo]]
+    .filter(([v, m]) => !(v > 0) && String(m || '').trim()).map(([, m]) => escHtml(String(m).trim()));
+  const expenseNotes = [
+    laundryFee > 0 ? _withMemo('コインランドリー', laundryFee) : '',
+    suppliesFee > 0 ? _withMemo('消耗品', suppliesFee, chk.suppliesMemo) : '',
+    otherFee > 0 ? _withMemo('その他', otherFee, chk.otherMemo) : '',
+    expenseTotal > 0 && _looseMemos.length ? `内容：${_looseMemos.join('、')}` : '',
+  ].filter(Boolean).join('<br>');
+  const looseBox = expenseTotal > 0 ? '' : _looseMemos.join('、');
   const expenseRow = expenseTotal > 0 ? `
     <tr>
       <td>実費精算</td><td>立替費用</td>
@@ -7453,7 +7716,7 @@ function generatePaymentStatement(code, which) {
         </tr>` : ''}
       </tbody>
     </table>
-    ${memo ? `<div class="memo-box"><strong>メモ</strong>　${escHtml(memo).replace(/\n/g,'<br>')}</div>` : ''}
+    ${memo || looseBox ? `<div class="memo-box"><strong>メモ</strong>　${[looseBox, escHtml(memo).replace(/\n/g,'<br>')].filter(Boolean).join('<br>')}</div>` : ''}
     </div>
     <div class="no-print" id="ps-actions" style="text-align:center;display:flex;flex-direction:column;gap:10px;align-items:center">
       <button class="print-btn" onclick="psUploadOnce();var a=document.getElementById('ps-actions');a.style.display='none';window.print();setTimeout(function(){a.style.display=''},300)">🖨️ 印刷 / PDF保存</button>
