@@ -2302,6 +2302,8 @@ function renderCalendarTab() {
         // 「0」が初期値の項目はプレースホルダ表示にして編集しやすく
         const dispSupplies = (chk.suppliesFee != null && chk.suppliesFee !== 0 && chk.suppliesFee !== '0') ? chk.suppliesFee : '';
         const dispOtherFee = (chk.otherFee != null && chk.otherFee !== 0 && chk.otherFee !== '0') ? chk.otherFee : '';
+        const dispExtraFee = (parseInt(chk.extraFee) || 0) > 0 ? chk.extraFee : '';
+        const dispCashPaid = (parseInt(chk.cashPaid) || 0) > 0 ? chk.cashPaid : '';
         const dispOtherFeeOff = (chk.otherFeeOff != null && chk.otherFeeOff !== 0 && chk.otherFeeOff !== '0') ? chk.otherFeeOff : '';
         // 2人目スタッフ（ダブルチェック・駆けつけ等・急遽発生時のみ使用）
         const dispStaff2Fee = (chk.staff2Fee != null && chk.staff2Fee !== 0 && chk.staff2Fee !== '0') ? chk.staff2Fee : '';
@@ -2384,6 +2386,7 @@ function renderCalendarTab() {
             <button onclick="showPaymentStatementModal('${b.code}')" ${!chk.cleaningStaffName?'disabled':''} style="min-height:40px;padding:4px;font-size:12px;font-weight:800;border-radius:10px;border:1.5px solid ${chk.cleaningStaffName?'#4a7fc1':'#ddd'};background:${chk.cleaningStaffName?'white':'#f5f5f5'};color:${chk.cleaningStaffName?'#4a7fc1':'#999'};cursor:${chk.cleaningStaffName?'pointer':'not-allowed'};display:flex;align-items:center;justify-content:center;gap:3px;box-sizing:border-box"><span>📄</span><span>支払通知</span></button>
             <button onclick="showLineTypeModal('${b.code}')" style="min-height:40px;padding:4px;font-size:12px;font-weight:800;border-radius:10px;border:1.5px solid #00A000;background:white;color:#008A00;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:3px;box-sizing:border-box"><span>📱</span><span>LINE生成</span></button>
           </div>
+          <div id="paytag-${escHtml(b.code)}">${payStatusTagHtml(b)}</div>
           <div style="margin-top:8px;border-top:1px solid #f0f0f0;padding-top:6px">
             <button onclick="toggleCostPanel('${b.code}', this)" style="width:100%;display:flex;align-items:center;gap:5px;background:none;border:none;padding:2px 0;cursor:pointer;text-align:left">
               <span class="acc-arrow" style="font-size:10px;color:#B0ADA8">${_openCostPanels.has(b.code) ? '▼' : '▶'}</span>
@@ -2423,6 +2426,13 @@ function renderCalendarTab() {
                 <input type="text" inputmode="numeric" pattern="[0-9]*" value="${dispOtherFee}" placeholder="0" style="width:74px;padding:4px 7px;border:1.5px solid #e0e0e0;border-radius:7px;font-size:12px;text-align:right;color:#333;box-sizing:border-box" oninput="updateBookingCost('${b.code}','otherFee',this.value)" onblur="saveBookingChecks()">
                 <span style="font-size:11px;color:#999">円</span>
                 <input type="text" value="${escHtml(String(chk.otherMemo||''))}" placeholder="内容メモ（支払明細に記載）" style="grid-column:1/4;padding:4px 7px;border:1.5px solid #e0e0e0;border-radius:7px;font-size:12px;color:#333;box-sizing:border-box;width:100%;margin-top:1px" oninput="updateBookingCost('${b.code}','otherMemo',this.value)" onblur="saveBookingChecks()">
+                <span style="font-size:11px;color:#555">➕ 追加でお願いした分</span>
+                <input type="text" inputmode="numeric" pattern="[0-9]*" value="${dispExtraFee}" placeholder="0" style="width:74px;padding:4px 7px;border:1.5px solid #e0e0e0;border-radius:7px;font-size:12px;text-align:right;color:#333;box-sizing:border-box" oninput="updateBookingCost('${b.code}','extraFee',this.value)" onblur="saveBookingChecks()">
+                <span style="font-size:11px;color:#999">円</span>
+                <input type="text" value="${escHtml(String(chk.extraMemo||''))}" placeholder="追加の内容（支払明細に記載）" style="grid-column:1/4;padding:4px 7px;border:1.5px solid #e0e0e0;border-radius:7px;font-size:12px;color:#333;box-sizing:border-box;width:100%;margin-top:1px" oninput="updateBookingCost('${b.code}','extraMemo',this.value)" onblur="saveBookingChecks()">
+                <span style="font-size:11px;color:#555">💵 現金で渡した分（支払いから引く）</span>
+                <input type="text" inputmode="numeric" pattern="[0-9]*" value="${dispCashPaid}" placeholder="0" style="width:74px;padding:4px 7px;border:1.5px solid #e0e0e0;border-radius:7px;font-size:12px;text-align:right;color:#333;box-sizing:border-box" oninput="updateBookingCost('${b.code}','cashPaid',this.value)" onblur="saveBookingChecks()">
+                <span style="font-size:11px;color:#999">円</span>
                 <span style="font-size:11px;color:#888">🔒 その他（明細なし）</span>
                 <input type="text" inputmode="numeric" pattern="[0-9]*" value="${dispOtherFeeOff}" placeholder="0" style="width:74px;padding:4px 7px;border:1.5px solid #e0e0e0;border-radius:7px;font-size:12px;text-align:right;color:#333;box-sizing:border-box" oninput="updateBookingCost('${b.code}','otherFeeOff',this.value)" onblur="saveBookingChecks()">
                 <span style="font-size:11px;color:#999">円</span>
@@ -2756,6 +2766,9 @@ function renderSettings() {
                 <span style="font-size:11px;color:#999;white-space:nowrap">円</span>
               </div>
             </div>
+            <select aria-label="支払い方法" onchange="setStaffPayMethod(${escHtml(JSON.stringify(String(s.name||'')))},this.value);renderSettingsKeepOpen()" style="width:100%;margin-top:6px;padding:6px 8px;border:1.5px solid ${s.payMethod?'#e0e0e0':'#F59E0B'};border-radius:8px;font-size:12px;color:#333;background:white;box-sizing:border-box">
+              ${payMethodOptions(s.payMethod)}
+            </select>
             <label style="display:flex;align-items:center;gap:5px;margin-top:6px;cursor:pointer">
               <input type="checkbox" ${s.retired?'checked':''} onchange="updateCleaningStaff(${pi},${si},'retired',this.checked);saveData();renderSettingsKeepOpen()" style="width:15px;height:15px;cursor:pointer;flex-shrink:0">
               <span style="font-size:11px;color:#888">退職（今後の予約では選べなくする／過去の記録と金額はそのまま残ります）</span>
@@ -3923,12 +3936,13 @@ function showActualCostModal(year, month, propId) {
     calSum['消耗品']            += chk.suppliesFee  != null ? (parseInt(chk.suppliesFee)  || 0) : 0;
     // 2人目スタッフ（ダブルチェック・駆けつけ等）は「その他（明細あり）」に合算
     const _staff2Fee = chk.staff2Fee != null ? (parseInt(chk.staff2Fee) || 0) : 0;
-    calSum['その他（明細あり）'] += (chk.otherFee != null ? (parseInt(chk.otherFee) || 0) : 0) + _staff2Fee;
+    calSum['その他（明細あり）'] += (chk.otherFee != null ? (parseInt(chk.otherFee) || 0) : 0) + _staff2Fee + (parseInt(chk.extraFee) || 0);
     calSum['その他（明細なし）'] += chk.otherFeeOff != null ? (parseInt(chk.otherFeeOff) || 0) : 0;
 
     const parts = b.checkin.split('/');
     const dateLabel = `${parseInt(parts[1])}/${parseInt(parts[2])}`;
     if (chk.otherMemo)    memoLines.push(`${dateLabel} ${b.guestName || ''}：${chk.otherMemo}`);
+    if ((parseInt(chk.extraFee) || 0) > 0) memoLines.push(`${dateLabel} ${b.guestName || ''}：追加 ${chk.extraMemo || ''} ${(parseInt(chk.extraFee) || 0).toLocaleString('ja-JP')}円`);
     if (_staff2Fee > 0)   memoLines.push(`${dateLabel} ${b.guestName || ''}：2人目 ${chk.staff2Type || 'その他'}（${chk.staff2Name || '担当未設定'}）${_staff2Fee.toLocaleString('ja-JP')}円${chk.staff2Memo ? ' ' + chk.staff2Memo : ''}`);
     if (chk.otherMemoOff) memoLines.push(`${dateLabel} ${b.guestName || ''}：${chk.otherMemoOff}（非公開）`);
   });
@@ -4497,7 +4511,10 @@ function getPerBookingTotal(booking, prop) {
   // 2人目スタッフ（ダブルチェック・駆けつけ等）の料金も変動費に含める
   const staff2Fee = chk.staff2Fee != null ? (parseInt(chk.staff2Fee) || 0) : 0;
 
-  return cleaningFee + laundryFee + suppliesFee + otherFee + otherFeeOff + staff2Fee;
+  // 追加でお願いした分（2026-12-28）。「現金で渡した分」は払い方が違うだけなので、費用からは引かない
+  const extraFee = parseInt(chk.extraFee) || 0;
+
+  return cleaningFee + laundryFee + suppliesFee + otherFee + otherFeeOff + staff2Fee + extraFee;
 }
 
 // ===== 消費税の概算（参考表示用・利益計算には未反映） =====
@@ -4848,6 +4865,8 @@ function renderDashboard() {
     </div>`;
   }
 
+  html += renderUnpaidCard(); // 清掃スタッフへの未払い（要対応のすぐ下）
+
   // ホームの並び（2026-11-13 オーナー指示）：「今後7日間の予定」を、180日メーター・投資回収より上に出す。
   // メーターと投資回収はここでいったん別に組み立てて、予定のあとに足す（中身は変えていない）
   const _htmlBeforeMeters = html; html = '';
@@ -5034,6 +5053,208 @@ function renderDashboard() {
   html += renderSpotWorksCard();
 
   content.innerHTML = html;
+}
+
+// ==================== 清掃スタッフへの未払い一覧（2026-12-28 オーナー） ====================
+// 支払いサイト：PayPay＝清掃のたびに払う／銀行振込＝月末締め・翌月払い（清掃日＝チェックアウト日の月でまとめる）。
+// 「払った」の印は予約の paid1（1人目）・paid2（2人目）、スポット作業の paid に { d:押した日, a:払った額 } で持つ。
+// ⚠️印を付けるだけで、PayPayや振込そのものはしない
+const PAY_START = '2026-12-01'; // これより前の清掃は支払い済みとして出さない
+const PAY_METHODS = { paypay: 'PayPay（清掃のたびに払う）', bank: '銀行振込（月末締め・翌月払い）' };
+let _unpaidOpen = false;   // 未払い一覧を開いているか
+let _paidOpen = false;     // その中の「支払い済み」を開いているか
+let _payListItems = {};    // 画面に出している分（ボタンから引く）
+
+function payMethodOptions(cur) {
+  return `<option value="">⚠️ 支払い方法を選ぶ</option>` +
+    Object.keys(PAY_METHODS).map(k => `<option value="${k}" ${cur === k ? 'selected' : ''}>${PAY_METHODS[k]}</option>`).join('');
+}
+// 同じ名前の人は、どの物件でも同じ支払い方法にする
+function setStaffPayMethod(name, val) {
+  if (!name) return;
+  properties.forEach(p => (p.cleaningStaff || []).forEach(s => { if (s.name === name) s.payMethod = val || null; }));
+  saveData();
+}
+function getStaffPayMethod(name) {
+  for (const p of properties) {
+    const s = (p.cleaningStaff || []).find(x => x.name === name && x.payMethod);
+    if (s) return s.payMethod;
+  }
+  return '';
+}
+
+// 1件の清掃で、その人に払う金額（支払明細書と未払い一覧の両方がこれを使う）
+//   清掃費＝手入力→スタッフの登録料金→物件の標準。2人目は役務だけ（立替は1人目につける）
+function calcStaffPay(b, which) {
+  const chk = bookingChecks[b.code] || {};
+  const n = v => parseInt(v) || 0;
+  const r = { cleaningFee: 0, laundryFee: 0, suppliesFee: 0, otherFee: 0, extraFee: 0, cashPaid: 0, laundryIsDefault: false };
+  if (which === 2) {
+    r.cleaningFee = n(chk.staff2Fee);
+  } else {
+    const prop = properties.find(p => p.id === getBookingPropId(b));
+    const staff = prop ? (prop.cleaningStaff || []).find(s => s.name === chk.cleaningStaffName) : null;
+    const def = (staff && staff.fee != null && staff.fee !== '') ? n(staff.fee)
+      : (prop?.perBookingCosts.find(c => c.name === '清掃費')?.amount || 0);
+    r.cleaningFee = chk.cleaningFee != null ? n(chk.cleaningFee) : def;
+    r.laundryIsDefault = chk.laundryFee == null;
+    r.laundryFee  = r.laundryIsDefault ? getDefaultLaundry(prop) : n(chk.laundryFee);
+    r.suppliesFee = n(chk.suppliesFee);
+    r.otherFee    = n(chk.otherFee);
+    r.extraFee    = n(chk.extraFee);
+    r.cashPaid    = n(chk.cashPaid);
+  }
+  r.gross = r.cleaningFee + r.laundryFee + r.suppliesFee + r.otherFee + r.extraFee;
+  r.total = r.gross - r.cashPaid;
+  return r;
+}
+function calcSpotPay(w) {
+  const f = parseInt(w.fee) || 0;
+  return { cleaningFee: f, laundryFee: 0, suppliesFee: 0, otherFee: 0, extraFee: 0, cashPaid: 0, laundryIsDefault: false, gross: f, total: f };
+}
+
+function _isoOf(s) { // 'YYYY/M/D' や 'YYYY-MM-DD' → 'YYYY-MM-DD'
+  const p = String(s || '').split(/[\/-]/).map(Number);
+  return p.length === 3 && p.every(x => x > 0) ? `${p[0]}-${String(p[1]).padStart(2,'0')}-${String(p[2]).padStart(2,'0')}` : '';
+}
+function _todayIso() { const d = new Date(); return _isoOf(`${d.getFullYear()}/${d.getMonth()+1}/${d.getDate()}`); }
+
+function bookingPayItem(b, which) {
+  const chk = bookingChecks[b.code] || {};
+  const name = which === 2 ? chk.staff2Name : chk.cleaningStaffName;
+  if (!b.code || !name) return null;
+  const pay = calcStaffPay(b, which);
+  if (pay.gross === 0 && pay.cashPaid === 0) return null;
+  const prop = properties.find(p => p.id === getBookingPropId(b));
+  return { key: `${b.code}|${which}`, name, date: _isoOf(getCheckout(b)), prop: prop ? prop.name : '', pay,
+    label: which === 2 ? (chk.staff2Type || '2人目') : '清掃', code: b.code, ci: b.checkin,
+    paid: which === 2 ? chk.paid2 : chk.paid1 };
+}
+// PAY_START 以降・今日までの清掃とスポット作業を集める
+function collectPayItems() {
+  const today = _todayIso(), items = [];
+  let noStaff = 0;
+  const add = it => { if (it && it.date >= PAY_START && it.date <= today) items.push(it); };
+  getAllBookings().forEach(b => {
+    if (!b.code || !b.checkin) return;
+    const chk = bookingChecks[b.code] || {};
+    const d = _isoOf(getCheckout(b));
+    if (!chk.cleaningStaffName && d >= PAY_START && d <= today) noStaff++;
+    add(bookingPayItem(b, 1));
+    if ((parseInt(chk.staff2Fee) || 0) > 0) add(bookingPayItem(b, 2));
+  });
+  spotWorks.forEach(w => {
+    if (!isSpotWorkReady(w) || w.inStatement === false) return;
+    const prop = properties.find(p => String(p.id) === String(w.propId));
+    add({ key: `spot:${w.id}|1`, name: w.staffName, date: _isoOf(w.date), prop: prop ? prop.name : '', pay: calcSpotPay(w),
+      label: w.type || 'スポット作業', memo: w.memo || '', paid: w.paid });
+  });
+  items.forEach(it => {
+    it.left = it.pay.total - (it.paid ? (parseInt(it.paid.a) || 0) : 0); // 払ったあとで金額が変わったら差額が残る
+    it.method = getStaffPayMethod(it.name);
+  });
+  items.sort((x, y) => x.date.localeCompare(y.date));
+  return { items, noStaff };
+}
+
+function _setPaid(keys, on) {
+  const d = _todayIso();
+  let ck = false, sp = false;
+  keys.forEach(k => {
+    const it = _payListItems[k];
+    if (!it) return;
+    const mark = on ? { d, a: it.pay.total } : null;
+    const [id, which] = k.split('|');
+    if (id.startsWith('spot:')) { const w = getSpotWork(id); if (w) { w.paid = mark; sp = true; } }
+    else { if (!bookingChecks[id]) bookingChecks[id] = {}; bookingChecks[id][which === '2' ? 'paid2' : 'paid1'] = mark; ck = true; }
+  });
+  if (ck) saveBookingChecks();
+  if (sp) saveSpotWorks();
+  keepScroll(() => renderDashboard());
+}
+function markPaid(btn) {
+  const keys = btn.dataset.keys.split(',');
+  const sum = keys.reduce((s, k) => s + (_payListItems[k] ? _payListItems[k].left : 0), 0);
+  _setPaid(keys, true);
+  showToast(`${btn.dataset.name} ${sum.toLocaleString('ja-JP')}円を支払い済みにしました`, 'success');
+}
+function unmarkPaid(btn) { _setPaid(btn.dataset.keys.split(','), false); showToast('未払いに戻しました'); }
+
+// 予約カードに出す支払いの状態（1人目・2人目）
+function payStatusTagHtml(b) {
+  const today = _todayIso();
+  return [1, 2].map(w => {
+    if (w === 2 && !((parseInt((bookingChecks[b.code] || {}).staff2Fee) || 0) > 0)) return '';
+    const it = bookingPayItem(b, w);
+    if (!it || it.date < PAY_START || it.date > today) return '';
+    const left = it.pay.total - (it.paid ? (parseInt(it.paid.a) || 0) : 0);
+    const done = it.paid && left === 0;
+    const pd = it.paid ? String(it.paid.d || '').split('-').map(Number) : [];
+    return `<div style="margin-top:6px;font-size:12px;font-weight:700;color:${done ? '#1C7A43' : '#B45309'}">${done
+      ? `✓ ${escHtml(it.name)}に支払い済み（${pd[1]}/${pd[2]}）`
+      : `💴 ${escHtml(it.name)}に${it.paid ? '差額' : '未払い'} ${left.toLocaleString('ja-JP')}円`}</div>`;
+  }).join('');
+}
+
+function renderUnpaidCard() {
+  const { items, noStaff } = collectPayItems();
+  _payListItems = {}; items.forEach(it => { _payListItems[it.key] = it; });
+  const yen = v => (v < 0 ? '−' : '') + Math.abs(v).toLocaleString('ja-JP') + '円';
+  const md = iso => { const p = iso.split('-').map(Number); return `${p[1]}/${p[2]}`; };
+  const thisYm = _todayIso().slice(0, 7);
+  const isOpenItem = it => !it.paid || it.left !== 0;
+  const open = items.filter(isOpenItem), done = items.filter(it => !isOpenItem(it));
+  const bankNext = open.filter(it => it.method === 'bank' && it.date.slice(0, 7) === thisYm); // まだ締め前
+  const nowItems = open.filter(it => !bankNext.includes(it));
+  const sum = a => a.reduce((t, it) => t + it.left, 0);
+
+  const lineOf = it => {
+    const p = it.pay, parts = p.cleaningFee ? [`${it.label} ${p.cleaningFee.toLocaleString('ja-JP')}`] : [];
+    if (p.extraFee) parts.push(`追加 ${p.extraFee.toLocaleString('ja-JP')}`);
+    if (p.laundryFee) parts.push(`ランドリー ${p.laundryFee.toLocaleString('ja-JP')}${p.laundryIsDefault ? '（目安）' : ''}`);
+    if (p.suppliesFee) parts.push(`消耗品 ${p.suppliesFee.toLocaleString('ja-JP')}`);
+    if (p.otherFee) parts.push(`その他 ${p.otherFee.toLocaleString('ja-JP')}`);
+    return parts.join('＋') + (p.cashPaid ? `−現金 ${p.cashPaid.toLocaleString('ja-JP')}` : '');
+  };
+  const detail = it => `<div style="font-size:12px;color:#555;line-height:1.55;margin-top:3px">
+      <span ${it.code ? `onclick="gotoCalendarFromAlert('${it.ci}','${it.code}')" style="font-weight:700;color:#2563EB;cursor:pointer;text-decoration:underline"` : 'style="font-weight:700"'}>${md(it.date)} ${escHtml(it.prop)}</span>　${escHtml(lineOf(it))}
+      ${it.paid && it.left !== 0 ? `<div style="font-weight:700;color:#B45309">${md(it.paid.d)}に${yen(parseInt(it.paid.a) || 0)}を支払い済み。そのあと金額が変わりました（差額 ${yen(it.left)}）</div>` : ''}
+      ${!it.paid && it.left < 0 ? `<div style="font-weight:700;color:#B45309">現金で渡した分のほうが多くなっています</div>` : ''}
+    </div>`;
+  const row = (name, list, o) => {
+    o = o || {};
+    const attr = `data-keys="${escHtml(list.map(x => x.key).join(','))}" data-name="${escHtml(name)}"`;
+    return `<div style="padding:10px 0;border-top:1px solid #EFEDE9">
+      <div style="display:flex;align-items:center;gap:8px">
+        <span style="flex:1;min-width:0;font-size:14px;font-weight:800;color:#1C1C1E">${escHtml(name)}${o.sub ? `<span style="font-size:12px;font-weight:700;color:#777">　${o.sub}</span>` : ''}</span>
+        <span style="font-size:15px;font-weight:800;color:${o.done ? '#777' : '#1C1C1E'};white-space:nowrap">${yen(o.done ? list.reduce((t, x) => t + x.pay.total, 0) : sum(list))}</span>
+        ${o.noBtn ? '' : `<button onclick="${o.done ? 'unmarkPaid' : 'markPaid'}(this)" ${attr} style="min-height:40px;padding:0 13px;font-size:13px;font-weight:800;border-radius:10px;cursor:pointer;white-space:nowrap;${o.done ? 'background:white;color:#666;border:1.5px solid #C8C5C0' : 'background:#1C1C1E;color:white;border:none'}">${o.done ? '元に戻す' : '払った'}</button>`}
+      </div>
+      ${o.pick ? `<select aria-label="${escHtml(name)}の支払い方法" data-name="${escHtml(name)}" onchange="setStaffPayMethod(this.dataset.name,this.value);keepScroll(()=>renderDashboard())" style="width:100%;margin-top:6px;min-height:40px;padding:4px 8px;border:1.5px solid #F59E0B;border-radius:10px;font-size:13px;color:#333;background:white">${payMethodOptions('')}</select>` : ''}
+      ${list.map(detail).join('')}
+    </div>`;
+  };
+  const group = (list, keyOf) => { const m = new Map(); list.forEach(it => { const k = keyOf(it); if (!m.has(k)) m.set(k, []); m.get(k).push(it); }); return [...m.values()]; };
+  const head = (t, c) => `<div style="font-size:12px;font-weight:800;color:${c || '#555'};margin:14px 0 6px">${t}</div>`;
+  const monthOf = it => Number(it.date.slice(5, 7));
+
+  const unset = nowItems.filter(it => !it.method), pp = nowItems.filter(it => it.method === 'paypay'), bank = nowItems.filter(it => it.method === 'bank');
+  let body = '';
+  if (unset.length) body += head('⚠️ 支払い方法が決まっていない人', '#B45309') + group(unset, it => it.name).map(g => row(g[0].name, g, { pick: true })).join('');
+  if (pp.length) body += head('PayPay（清掃のたびに払う）') + pp.map(it => row(it.name, [it])).join('');
+  if (bank.length) body += head('銀行振込（締め済み・今月払う）') + group(bank, it => it.name + it.date.slice(0, 7)).map(g => row(g[0].name, g, { sub: `${monthOf(g[0])}月分・${g.length}件` })).join('');
+  if (bankNext.length) body += head(`銀行振込（月末締め・${Number(thisYm.slice(5)) % 12 + 1}月に払う）`) + group(bankNext, it => it.name).map(g => row(g[0].name, g, { sub: `${monthOf(g[0])}月分・${g.length}件`, noBtn: true })).join('');
+  if (!open.length) body += `<div style="font-size:13px;color:#777;padding:10px 0">未払いはありません</div>`;
+  if (noStaff) body += `<div style="font-size:12px;font-weight:700;color:#B45309;margin-top:10px">⚠️ 担当が入っていない清掃が${noStaff}件あります（カレンダーで担当を選ぶとここに出ます）</div>`;
+  if (done.length) body += `<details ${_paidOpen ? 'open' : ''} ontoggle="_paidOpen=this.open" style="margin-top:12px"><summary style="cursor:pointer;font-size:12px;font-weight:800;color:#777;padding:8px 0">支払い済み ${done.length}件</summary>${done.slice().reverse().map(it => row(it.name, [it], { done: true, sub: `${md(it.paid.d)}に支払い` })).join('')}</details>`;
+
+  const alertOn = nowItems.length > 0;
+  return `<details class="card" ${_unpaidOpen ? 'open' : ''} ontoggle="if(event.target===this)_unpaidOpen=this.open" style="margin-bottom:12px;padding:12px 14px${alertOn ? ';border:2px solid #F59E0B' : ''}">
+    <summary style="cursor:pointer;font-size:14px;font-weight:800;color:#1C1C1E;line-height:1.6">💴 清掃スタッフへの未払い ${alertOn ? `${yen(sum(nowItems))}<span style="font-size:12px;color:#777">（${nowItems.length}件）</span>` : 'なし'}
+      ${bankNext.length ? `<span style="display:block;font-size:12px;font-weight:700;color:#777;padding-left:16px">${Number(thisYm.slice(5)) % 12 + 1}月に振り込む分 ${yen(sum(bankNext))}（${bankNext.length}件）</span>` : ''}
+    </summary>
+    ${body}
+  </details>`;
 }
 
 // ==================== スポット作業カード（ホーム最下部） ====================
@@ -6870,13 +7091,16 @@ function toggleCheckStaffFromList(code, staffName) {
 function updateBookingCost(code, field, val) {
   if (!bookingChecks[code]) bookingChecks[code] = {};
   // メモ欄・2人目スタッフの名前/業務種別はテキストのまま保存
-  if (field === 'otherMemo' || field === 'otherMemoOff' || field === 'staff2Name' || field === 'staff2Type' || field === 'staff2Memo') {
+  if (field === 'otherMemo' || field === 'otherMemoOff' || field === 'extraMemo' || field === 'staff2Name' || field === 'staff2Type' || field === 'staff2Memo') {
     bookingChecks[code][field] = String(val);
     return;
   }
   // 金額欄：数字のみ、空欄はnull（デフォルト値に戻す）
   const cleaned = String(val).replace(/[^0-9]/g, '');
   bookingChecks[code][field] = cleaned === '' ? null : (parseInt(cleaned) || 0);
+  // カードの「未払い ◯円」も入力に合わせて変える（カード全体は描き直さない）
+  const tag = document.getElementById('paytag-' + code), bk = tag && findBookingByCode(code);
+  if (bk) tag.innerHTML = payStatusTagHtml(bk);
 }
 
 function _refreshCalendarDots() {
@@ -7068,7 +7292,7 @@ function showPaymentStatementModal(code, which) {
         <div style="font-size:15px;font-weight:700;color:#333;margin-bottom:4px">📄 どちらの支払明細を作りますか？</div>
         <div style="font-size:11px;color:#aaa;margin-bottom:16px">この予約には2人のスタッフが登録されています</div>
         <button onclick="${_close};showPaymentStatementModal('${code}',1)" style="width:100%;padding:12px;margin-bottom:8px;border:1.5px solid #4a7fc1;border-radius:10px;background:white;color:#4a7fc1;font-size:13px;font-weight:700;cursor:pointer;text-align:left">
-          👤 ${escHtml(chk.cleaningStaffName)}<br><span style="font-size:11px;font-weight:400;color:#888">清掃代金＋立替費用</span>
+          👤 ${escHtml(chk.cleaningStaffName)}<br><span style="font-size:11px;font-weight:400;color:#888">清掃代金＋追加＋立替費用</span>
         </button>
         <button onclick="${_close};showPaymentStatementModal('${code}',2)" style="width:100%;padding:12px;margin-bottom:16px;border:1.5px solid #0284c7;border-radius:10px;background:white;color:#0284c7;font-size:13px;font-weight:700;cursor:pointer;text-align:left">
           👥 ${escHtml(chk.staff2Name)}（2人目）<br><span style="font-size:11px;font-weight:400;color:#888">${escHtml(chk.staff2Type || '追加業務')} ${_s2fee.toLocaleString('ja-JP')}円</span>
@@ -7147,27 +7371,15 @@ function generatePaymentStatement(code, which) {
   const chk = sw ? {} : (bookingChecks[code] || {});
   const prop = sw ? properties.find(p => String(p.id) === String(sw.propId)) : properties.find(p => p.id === getBookingPropId(b));
   const propName = prop ? prop.name : '未設定';
-  const staff = (!sw && prop) ? (prop.cleaningStaff || []).find(s => s.name === chk.cleaningStaffName) : null;
 
-  // 金額
-  // 【1人目】カードで手入力した清掃費を最優先（未入力ならスタッフ登録料金→物件デフォルトの順）
-  const _defCleaningFee = (staff && staff.fee != null && staff.fee !== '')
-    ? (parseInt(staff.fee) || 0)
-    : (prop?.perBookingCosts.find(c => c.name === '清掃費')?.amount || 0);
-  const _cleaningFee1 = chk.cleaningFee != null ? (parseInt(chk.cleaningFee) || 0) : _defCleaningFee;
-  // 【2人目】ダブルチェック・駆けつけ等。立替費用は1人目側に計上するため役務のみ
-  const _staff2Fee = chk.staff2Fee != null ? (parseInt(chk.staff2Fee) || 0) : 0;
+  // 金額＝未払い一覧と同じ計算（calcStaffPay）。別々に計算しない
+  const _pay = sw ? calcSpotPay(sw) : calcStaffPay(b, which);
 
   const isSecond    = !sw && which === 2;
   const serviceName = sw ? (sw.type || 'スポット作業') : (isSecond ? (chk.staff2Type || '追加業務') : '清掃代金');
   const serviceNote = sw ? (sw.memo || 'スポット対応分') : (isSecond ? (chk.staff2Memo || '2人目対応分') : '税込固定');
-  const cleaningFee = sw ? (parseInt(sw.fee) || 0) : (isSecond ? _staff2Fee : _cleaningFee1);
-  const laundryFee  = (sw || isSecond) ? 0 : (chk.laundryFee  != null ? (parseInt(chk.laundryFee)  || 0) : getDefaultLaundry(prop));
-  const suppliesFee = (sw || isSecond) ? 0 : (chk.suppliesFee != null ? (parseInt(chk.suppliesFee) || 0) : 0);
-  const otherFee    = (sw || isSecond) ? 0 : (chk.otherFee    != null ? (parseInt(chk.otherFee)    || 0) : 0);
-  const otherMemo   = chk.otherMemo   || '';
+  const { cleaningFee, laundryFee, suppliesFee, otherFee, extraFee, cashPaid, gross, total } = _pay;
   const expenseTotal = laundryFee + suppliesFee + otherFee;
-  const total = cleaningFee + expenseTotal;
 
   // 日付フォーマット
   const dayNames = ['日','月','火','水','木','金','土'];
@@ -7226,12 +7438,19 @@ function generatePaymentStatement(code, which) {
       <thead><tr><th>区分</th><th>項目</th><th>金額（税込）</th><th>備考</th></tr></thead>
       <tbody>
         <tr><td>役務提供</td><td>${escHtml(serviceName)}</td><td class="num">${cleaningFee.toLocaleString('ja-JP')}円</td><td>${escHtml(serviceNote)}</td></tr>
+        ${extraFee > 0 ? `<tr><td>役務提供</td><td>追加作業</td><td class="num">${extraFee.toLocaleString('ja-JP')}円</td><td>${escHtml(chk.extraMemo || '')}</td></tr>` : ''}
         ${expenseRow}
         <tr class="total-row">
           <td colspan="2" style="text-align:right">合計支払額（税込）</td>
-          <td class="num">${total.toLocaleString('ja-JP')}円</td>
+          <td class="num">${gross.toLocaleString('ja-JP')}円</td>
           <td></td>
         </tr>
+        ${cashPaid > 0 ? `<tr><td colspan="2" style="text-align:right">現金でお渡し済み</td><td class="num">−${cashPaid.toLocaleString('ja-JP')}円</td><td></td></tr>
+        <tr class="total-row">
+          <td colspan="2" style="text-align:right">差引お支払額</td>
+          <td class="num">${total.toLocaleString('ja-JP')}円</td>
+          <td></td>
+        </tr>` : ''}
       </tbody>
     </table>
     ${memo ? `<div class="memo-box"><strong>メモ</strong>　${escHtml(memo).replace(/\n/g,'<br>')}</div>` : ''}
