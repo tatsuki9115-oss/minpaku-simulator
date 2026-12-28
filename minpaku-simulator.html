@@ -6713,7 +6713,7 @@ function showCleaningReminderForm(code) {
       <!-- メッセージカード（ECRUとATTビル302はカード・折り鶴をセットしないので出さない＝302は2026-11-18 オーナー） -->
       ${(_isEcruProp(prop) || String(propId) === '1790994662269') ? '' : `
       <div style="margin-bottom:14px">
-        <div style="font-size:12px;font-weight:700;color:#555;margin-bottom:6px">💌 メッセージカードの種類</div>
+        <div style="font-size:12px;font-weight:700;color:#555;margin-bottom:6px">💌 メッセージカードの種類（なくなり次第終了）</div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
           <button id="cr-card-ja" onclick="crSelect('card','ja')" style="padding:10px;border-radius:10px;border:2px solid #00B900;background:#f0fff0;color:#007a00;font-size:13px;font-weight:700;cursor:pointer">✅ 日本語</button>
           <button id="cr-card-en" onclick="crSelect('card','en')" style="padding:10px;border-radius:10px;border:2px solid #e0e0e0;background:#f9f9f9;color:#555;font-size:13px;font-weight:700;cursor:pointer">🌍 英語</button>
@@ -7131,7 +7131,11 @@ function generateCleaningReminderMsg(code) {
     if (keybox) lines.push(`🔐 ${room ? room.no + '号室の' : ''}キーボックス：${keybox}`);
     // ATTビル302は折り鶴・メッセージカードを置かない／シングル用のリネンは敷布団セットと同じ収納袋（2026-11-18 オーナー）
     const _isAtt302 = String(propId) === '1790994662269';
-    if (!_isAtt302) lines.push(`💌 メッセージカード：${st.card === 'en' ? '英語' : '日本語'}`);
+    // カードと折り鶴は買い足さず、なくなり次第終了（2026-12-28 オーナー）
+    if (!_isAtt302) {
+      lines.push(`💌 メッセージカード：${st.card === 'en' ? '英語' : '日本語'}`);
+      lines.push('　→ カードと折り鶴は、なくなり次第終了です。なければ置かなくて大丈夫です');
+    }
     lines.push(`🛏️ リネン：${st.linen === '3' ? '3人分' : '2人分'}セット`);
     if (_isAtt302 && st.linen === '3') lines.push('　→ シングル用のシーツ・布団カバーは、敷布団セットと同じ収納袋に入っています');
     lines.push('');
