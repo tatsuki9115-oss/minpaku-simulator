@@ -6343,6 +6343,7 @@ async function crLoadPurchaseList(code, propId) {
     const note = document.getElementById('cr-shop-note');
     if (!status() || !note) return; // 読んでいるあいだに画面を閉じた
     const r = _crShopText(data.items);
+    window._crShopItems = { appProp, items: data.items || [] }; // 買うものの画像づくりで写真を引く
     const from = data.checkedBy ? `${escHtml(data.checkedBy)}さんの${escHtml(String(data.checkedDate || ''))}のチェックより` : '';
     const owner = r.ownerOnly.length
       ? `<br><b style="color:#c62828">オーナーが用意するもの（文面には入れていません）：${r.ownerOnly.map(escHtml).join('・')}</b>` : '';
@@ -6359,6 +6360,153 @@ async function crLoadPurchaseList(code, propId) {
   } catch (e) {
     fail('通信エラー');
   }
+}
+
+// ---- 🖼 買うものを1枚の画像にまとめる（店ごとに写真＋品名・LINEで送る用・2026-12-28 オーナー） ----
+// 中身は買い出し欄の文（書き足し・削除したあとの文）と同じ。写真は清掃アプリに登録済みのものを中継して受け取る
+function _crParseShopNote(note) {
+  const groups = [];
+  let cur = null;
+  String(note || '').split('\n').forEach(raw => {
+    const l = raw.trim();
+    if (!l) return;
+    if (l.startsWith('🏪')) { cur = { shop: l.replace(/^🏪\s*/, ''), list: [] }; groups.push(cur); return; }
+    const label = l.replace(/^[・･→\-\s　]+/, '');
+    if (!label) return;
+    if (!cur) { cur = { shop: '', list: [] }; groups.push(cur); }
+    cur.list.push(label);
+  });
+  return groups.filter(g => g.list.length);
+}
+
+async function _crFetchItemPhoto(appProp, itemName, idToken) {
+  try {
+    const res = await fetch(`${SEISOU_APP_URL}/api/purchase-export/photo?property=${appProp}&item=${encodeURIComponent(itemName)}`, { headers: { Authorization: `Bearer ${idToken}` } });
+    if (!res.ok) return null;
+    const url = URL.createObjectURL(await res.blob());
+    return await new Promise(resolve => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => resolve(null);
+      img.src = url;
+    });
+  } catch (e) { return null; }
+}
+
+function _crWrapText(g, text, maxW) {
+  const out = [];
+  let line = '';
+  Array.from(text).forEach(ch => {
+    if (line && g.measureText(line + ch).width > maxW) { out.push(line); line = ch; }
+    else line += ch;
+  });
+  if (line) out.push(line);
+  return out;
+}
+
+async function crMakeShopImage() {
+  const c = window._crShopImgCtx;
+  if (!c) return;
+  const groups = _crParseShopNote(c.note);
+  if (!groups.length) { showToast('買い出しの内容がありません', 'error'); return; }
+  showToast('画像を作っています…', 'success');
+
+  // 写真を集める（文の品名と、清掃アプリの購入リストの品を突き合わせる）
+  const byLabel = {};
+  (c.items || []).forEach(it => { byLabel[(it.brand ? `${it.brand}の` : '') + it.name] = it; });
+  let idToken = '';
+  try { idToken = fbauth.currentUser ? await fbauth.currentUser.getIdToken() : ''; } catch (e) {}
+  const rows = [];
+  groups.forEach(g => g.list.forEach(label => rows.push({ g, label, it: byLabel[label] || null, img: null })));
+  await Promise.all(rows.map(async r => {
+    if (r.it && r.it.photo && c.appProp && idToken) r.img = await _crFetchItemPhoto(c.appProp, r.it.name, idToken);
+  }));
+  const anyPhoto = rows.some(r => r.img);
+
+  // 並べ方を決める（横1080・写真つきは大きい行／写真なしは文字だけの行）
+  const W = 1080, PAD = 44, PH = 320, FONT = '-apple-system, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif';
+  const cv = document.createElement('canvas');
+  const g = cv.getContext('2d');
+  const setFont = (px, bold) => { g.font = `${bold ? '800' : '500'} ${px}px ${FONT}`; };
+  const layout = [];
+  let y = PAD;
+  layout.push({ t: 'title', y }); y += 150;
+  groups.forEach(grp => {
+    layout.push({ t: 'shop', y, text: grp.shop || '買うもの' }); y += 96;
+    rows.filter(r => r.g === grp).forEach(r => {
+      setFont(42, true);
+      const lines = _crWrapText(g, r.label, r.img ? W - PAD * 2 - PH - 36 : W - PAD * 2 - 60);
+      const h = r.img ? Math.max(PH + 30, lines.length * 62 + 40) : lines.length * 62 + 34;
+      layout.push({ t: 'item', y, h, r, lines }); y += h;
+    });
+    y += 18;
+  });
+  if (anyPhoto) { layout.push({ t: 'foot', y }); y += 70; }
+  const H = y + PAD - 10;
+  cv.width = W; cv.height = H;
+
+  // 描く
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
+  g.textBaseline = 'top';
+  layout.forEach(L => {
+    if (L.t === 'title') {
+      setFont(60, true); g.fillStyle = '#1a1a2e'; g.fillText('🛒 買うもの', PAD, L.y);
+      setFont(34, false); g.fillStyle = '#555'; g.fillText(`${c.place}｜${c.date} チェックアウト分の清掃`, PAD, L.y + 84);
+    } else if (L.t === 'shop') {
+      g.fillStyle = '#FFF3E0'; g.fillRect(PAD - 14, L.y, W - (PAD - 14) * 2, 78);
+      g.fillStyle = '#FF6D00'; g.fillRect(PAD - 14, L.y, 10, 78);
+      setFont(42, true); g.fillStyle = '#BF360C'; g.fillText(`🏪 ${L.text}`, PAD + 14, L.y + 16);
+    } else if (L.t === 'item') {
+      const r = L.r;
+      let tx = PAD + 14;
+      if (r.img) {
+        const bx = PAD, by = L.y + 14;
+        g.fillStyle = '#fff'; g.fillRect(bx, by, PH, PH);
+        const sc = Math.min(PH / r.img.width, PH / r.img.height);
+        const dw = r.img.width * sc, dh = r.img.height * sc;
+        g.drawImage(r.img, bx + (PH - dw) / 2, by + (PH - dh) / 2, dw, dh);
+        g.strokeStyle = '#cccccc'; g.lineWidth = 3; g.strokeRect(bx, by, PH, PH);
+        tx = PAD + PH + 36;
+      }
+      setFont(42, true); g.fillStyle = '#111';
+      const th = L.lines.length * 62;
+      const ty = r.img ? L.y + 14 + Math.max(0, (PH - th) / 2) : L.y + 14;
+      L.lines.forEach((ln, i) => g.fillText((!r.img && i === 0 ? '・' : '') + ln, tx, ty + i * 62));
+      g.strokeStyle = '#eeeeee'; g.lineWidth = 2;
+      g.beginPath(); g.moveTo(PAD, L.y + L.h - 1); g.lineTo(W - PAD, L.y + L.h - 1); g.stroke();
+    } else if (L.t === 'foot') {
+      setFont(34, true); g.fillStyle = '#c62828'; g.fillText('※ 写真のあるものは、写真と同じ品をお願いします', PAD, L.y + 10);
+    }
+  });
+
+  const blob = await new Promise(resolve => cv.toBlob(resolve, 'image/jpeg', 0.92));
+  if (!blob) { showToast('画像を作れませんでした', 'error'); return; }
+  _crShowShopImage(blob);
+}
+
+function _crShowShopImage(blob) {
+  const old = document.querySelector('[data-shopimg-modal]');
+  if (old) document.body.removeChild(old);
+  const url = URL.createObjectURL(blob);
+  const file = new File([blob], 'kaumono.jpg', { type: 'image/jpeg' });
+  window._crShopImgFile = file;
+  const canShare = !!(navigator.canShare && navigator.canShare({ files: [file] }));
+  const ov = document.createElement('div');
+  ov.setAttribute('data-shopimg-modal', '1');
+  ov.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.7);z-index:10000;display:flex;align-items:center;justify-content:center;padding:14px;box-sizing:border-box';
+  ov.innerHTML = `
+    <div style="background:white;border-radius:16px;padding:14px;width:100%;max-width:520px;max-height:94vh;display:flex;flex-direction:column;box-sizing:border-box">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;flex-shrink:0">
+        <div style="font-size:14px;font-weight:800;color:#1a1a2e">🖼 買うものの画像</div>
+        <button onclick="document.body.removeChild(document.querySelector('[data-shopimg-modal]'))" style="background:none;border:none;font-size:24px;color:#bbb;cursor:pointer;line-height:1;padding:0 4px">×</button>
+      </div>
+      <div style="flex:1;overflow-y:auto;border:1px solid #eee;border-radius:10px;background:#fafafa"><img src="${url}" alt="買うもの" style="width:100%;display:block"></div>
+      ${canShare ? `<button onclick="navigator.share({ files: [window._crShopImgFile] }).catch(()=>{})" style="margin-top:10px;padding:13px;background:#00B900;border:none;border-radius:12px;color:white;font-size:14px;font-weight:800;cursor:pointer;flex-shrink:0">📤 LINEで送る（共有）</button>` : ''}
+      <a href="${url}" download="kaumono.jpg" style="margin-top:8px;padding:12px;background:#f5f5f5;border-radius:12px;color:#333;font-size:13px;font-weight:700;text-align:center;text-decoration:none;flex-shrink:0">💾 画像を保存する</a>
+      <div style="font-size:10.5px;color:#888;margin-top:6px;text-align:center;flex-shrink:0">画像を長押ししても保存できます</div>
+    </div>`;
+  document.body.appendChild(ov);
+  ov.addEventListener('click', e => { if (e.target === ov) document.body.removeChild(ov); });
 }
 
 function crSelect(group, val) {
@@ -6517,7 +6665,20 @@ function generateCleaningReminderMsg(code) {
     lines.push('よろしくお願いします！🙌');
   }
 
-  showLineMessageModal('🧹 清掃直前指示', lines.join('\n'));
+  // 🖼 買い出しがあるときは、買うものを1枚の画像にまとめるボタンを出す（2026-12-28 オーナー）
+  let shopImgBtn = '';
+  if (st.shop === 'yes' && shopNote) {
+    const _appProp = SEISOU_PROP_MAP[String(propId)] || '';
+    window._crShopImgCtx = {
+      appProp: _appProp,
+      place: room ? `ATTビル ${room.no}号室` : propName,
+      date: _lineFmtDate(coStr),
+      note: shopNote,
+      items: (window._crShopItems && window._crShopItems.appProp === _appProp) ? window._crShopItems.items : [],
+    };
+    shopImgBtn = `<button onclick="crMakeShopImage()" style="margin-top:8px;width:100%;padding:13px;background:#fff;border:2px solid #FF6D00;border-radius:12px;color:#E65100;font-size:14px;font-weight:800;cursor:pointer;flex-shrink:0">🖼 買うものを1枚の画像にする（LINEで送る用）</button>`;
+  }
+  showLineMessageModal('🧹 清掃直前指示', lines.join('\n'), shopImgBtn);
 
   // LINE生成時に「直前連絡済み」フラグを自動で立てる
   if (b.code) {
@@ -6530,7 +6691,7 @@ function generateCleaningReminderMsg(code) {
 }
 
 // ==================== LINEメッセージ表示モーダル ====================
-function showLineMessageModal(title, msg) {
+function showLineMessageModal(title, msg, extraHtml) {
   const existing = document.querySelector('[data-line-modal]');
   if (existing) document.body.removeChild(existing);
 
@@ -6547,6 +6708,7 @@ function showLineMessageModal(title, msg) {
       <button onclick="(function(){const t=document.getElementById('line-msg-area');if(navigator.clipboard){navigator.clipboard.writeText(t.value).then(()=>showToast('コピーしました！LINEに貼り付けてください','success')).catch(()=>{t.select();document.execCommand('copy');showToast('コピーしました！','success')});}else{t.select();document.execCommand('copy');showToast('コピーしました！','success');}})()" style="margin-top:12px;flex-shrink:0;width:100%;padding:15px;background:#00B900;border:none;border-radius:12px;color:white;font-size:15px;font-weight:800;cursor:pointer;letter-spacing:.5px">
         📋 コピーしてLINEに貼り付け
       </button>
+      ${extraHtml || ''}
     </div>`;
   document.body.appendChild(overlay);
   overlay.addEventListener('click', e => { if (e.target === overlay) document.body.removeChild(overlay); });
