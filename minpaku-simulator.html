@@ -6210,7 +6210,8 @@ function showCleaningReminderForm(code) {
           <button id="cr-shop-none" onclick="crSelect('shop','none')" style="padding:10px;border-radius:10px;border:2px solid #00B900;background:#f0fff0;color:#007a00;font-size:13px;font-weight:700;cursor:pointer">✅ 不要</button>
           <button id="cr-shop-yes" onclick="crSelect('shop','yes')" style="padding:10px;border-radius:10px;border:2px solid #e0e0e0;background:#f9f9f9;color:#555;font-size:13px;font-weight:700;cursor:pointer">🛍️ あり</button>
         </div>
-        <textarea id="cr-shop-note" placeholder="買い出し内容（例: ボディソープ・シャンプー）" style="display:none;margin-top:6px;width:100%;box-sizing:border-box;padding:8px 10px;border:1.5px solid #e0e0e0;border-radius:8px;font-size:13px;color:#333;resize:none;height:60px;font-family:inherit"></textarea>
+        <div id="cr-shop-status" style="font-size:10.5px;color:#888;margin-top:5px;line-height:1.5">清掃アプリの購入リストを読んでいます…</div>
+        <textarea id="cr-shop-note" placeholder="買い出し内容（例: ボディソープ・シャンプー）" style="display:none;margin-top:6px;width:100%;box-sizing:border-box;padding:8px 10px;border:1.5px solid #e0e0e0;border-radius:8px;font-size:13px;color:#333;resize:vertical;height:60px;font-family:inherit"></textarea>
       </div>
 
       <!-- キーボックス番号 -->
@@ -6295,6 +6296,69 @@ function showCleaningReminderForm(code) {
 
   // デフォルト選択状態を初期化
   window._crState = { trash: 'clear', shop: 'none', card: 'ja', linen: '2', baby: 'none', futon: futonDefault, futonUsed: '0' };
+
+  // 🛒 買い出し：清掃アプリの購入リストを読んで、自動で入れる（2026-12-28 オーナー）
+  crLoadPurchaseList(code, propId);
+}
+
+// ---- 🛒 清掃アプリ（seisou-checklist）の購入リストを清掃直前連絡に入れる（2026-12-28 オーナー） ----
+// 読むだけ。シミュレーターにログインしている本人だけが読める入口（/api/purchase-export）を使う
+const SEISOU_APP_URL = 'https://seisou-checklist.tatsuki9115.workers.dev';
+const SEISOU_PROP_MAP = { '1': 'att301', '2': 'fiore201', '1787717424394': 'ecru201', '1790994662269': 'att302' };
+
+// 購入リスト → 店ごとにまとめた文（ブランドが決まっている品は「セブンプレミアムのシャンプー」の形）
+// 買う店が「不足時連絡」「オーナー対応」などの品はスタッフの買い物に入れず、ownerOnly で返す
+function _crShopText(items) {
+  const groups = [];
+  const ownerOnly = [];
+  (items || []).forEach(it => {
+    const label = it.brand ? `${it.brand}の${it.name}` : it.name;
+    const shop = String(it.shop || '').trim();
+    if (/連絡|オーナー/.test(shop)) { ownerOnly.push(`${label}（${shop}）`); return; }
+    const key = shop || 'その他';
+    let g = groups.find(x => x.shop === key);
+    if (!g) { g = { shop: key, list: [] }; groups.push(g); }
+    g.list.push(label);
+  });
+  // 「その他」（店の登録がない品）は最後に回す
+  groups.sort((a, b) => (a.shop === 'その他') - (b.shop === 'その他'));
+  const lines = [];
+  groups.forEach(g => { lines.push(`🏪 ${g.shop}`); g.list.forEach(l => lines.push(`　・${l}`)); });
+  return { text: lines.join('\n'), ownerOnly, count: groups.reduce((n, g) => n + g.list.length, 0) };
+}
+
+async function crLoadPurchaseList(code, propId) {
+  const status = () => document.getElementById('cr-shop-status');
+  const setStatus = (html, color) => { const el = status(); if (el) { el.innerHTML = html; el.style.color = color || '#888'; } };
+  const fail = why => setStatus(`⚠️ 清掃アプリの購入リストを読めませんでした（${why}）。手で入れてください`, '#c62828');
+  const appProp = SEISOU_PROP_MAP[String(propId)];
+  if (!appProp) { setStatus('この物件は清掃アプリの購入リストとつながっていません（手で入れてください）'); return; }
+  try {
+    const user = fbauth.currentUser;
+    if (!user) { fail('ログインしていません'); return; }
+    const idToken = await user.getIdToken();
+    const res = await fetch(`${SEISOU_APP_URL}/api/purchase-export?property=${appProp}`, { headers: { Authorization: `Bearer ${idToken}` } });
+    if (!res.ok) { fail('エラー ' + res.status); return; }
+    const data = await res.json();
+    const note = document.getElementById('cr-shop-note');
+    if (!status() || !note) return; // 読んでいるあいだに画面を閉じた
+    const r = _crShopText(data.items);
+    const from = data.checkedBy ? `${escHtml(data.checkedBy)}さんの${escHtml(String(data.checkedDate || ''))}のチェックより` : '';
+    const owner = r.ownerOnly.length
+      ? `<br><b style="color:#c62828">オーナーが用意するもの（文面には入れていません）：${r.ownerOnly.map(escHtml).join('・')}</b>` : '';
+    if (r.count === 0) {
+      setStatus(`清掃アプリの購入リストは空です → 「不要」のままにしています${owner}`);
+      return;
+    }
+    // 先に手で書きはじめていたら、上書きしない
+    if (note.value.trim()) { setStatus(`清掃アプリの購入リストに${r.count}品あります（手で入れた内容を残しました）${owner}`); return; }
+    crSelect('shop', 'yes');
+    note.value = r.text;
+    note.style.height = Math.min(260, 24 + r.text.split('\n').length * 20) + 'px';
+    setStatus(`✅ 清掃アプリの購入リストから${r.count}品を自動で入れました${from ? '（' + from + '）' : ''}。下の欄で書き足し・削除できます${owner}`, '#2e7d32');
+  } catch (e) {
+    fail('通信エラー');
+  }
 }
 
 function crSelect(group, val) {
@@ -6395,7 +6459,11 @@ function generateCleaningReminderMsg(code) {
   // 買い出し（清掃前に必要なため一番上に強調表示）
   if (st.shop === 'yes') {
     lines.push(`▶▶ 🛒 買い出し：【あり】 ◀◀`);
-    if (shopNote) lines.push(`　→ ${shopNote}`);
+    // 清掃アプリの購入リストから入った店ごとのまとめ（複数行）はそのまま並べる。1行の手書きは今までどおり「→」
+    if (shopNote) {
+      if (shopNote.includes('\n') || shopNote.startsWith('🏪')) shopNote.split('\n').forEach(l => lines.push(l));
+      else lines.push(`　→ ${shopNote}`);
+    }
     lines.push('　※清掃前にお買い物をお願いします');
   } else {
     lines.push(`▶▶ 🛒 買い出し：【不要】 ◀◀`);
