@@ -6003,6 +6003,15 @@ function _lineNextEntry(currentCode, propId, coStr) {
     .sort((a, z) => a.d - z.d)[0];
 }
 
+// 清掃のとき置く新品のスポンジの数＝次のゲストの泊数で決める：1〜2泊＝1個／3〜6泊＝2個／7泊以上＝3個（2026-12-28 オーナー）
+function _lineSpongeLine(nextEntry) {
+  const ci = nextEntry ? nextEntry.d : null;
+  const co = nextEntry ? parseDateStr(getCheckout(nextEntry.x)) : null;
+  const n = ci && co ? Math.round((co - ci) / 86400000) : 0;
+  if (!(n > 0)) return '🧽 スポンジ：新品を1個置く（次の予約がまだないため）';
+  return `🧽 スポンジ：新品を${n >= 7 ? 3 : n >= 3 ? 2 : 1}個置く（次のゲストは${n}泊）`;
+}
+
 // ==================== パターン選択モーダル ====================
 function showLineTypeModal(code) {
   const existing = document.querySelector('[data-line-modal]');
@@ -6401,6 +6410,8 @@ function generateCleaningReminderMsg(code) {
     // トイレの棚に置くトイレットペーパーの予備
     const tp = (document.getElementById('cr-tp')?.value || '').replace(/[^0-9]/g, '');
     if (tp) lines.push(`🧻 トイレットペーパーの予備：${tp}個（トイレの棚に置く）`);
+    // スポンジの数（自動）
+    lines.push(_lineSpongeLine(nextEntry));
     // 今回のゲストが子連れ／7名以上のとき（自動）
     if (_curKidsL > 0 || _curTotalL >= 7) {
       lines.push('');
@@ -6434,6 +6445,8 @@ function generateCleaningReminderMsg(code) {
     if (!_isAtt302) lines.push(`💌 メッセージカード：${st.card === 'en' ? '英語' : '日本語'}`);
     lines.push(`🛏️ リネン：${st.linen === '3' ? '3人分' : '2人分'}セット`);
     if (_isAtt302 && st.linen === '3') lines.push('　→ シングル用のシーツ・布団カバーは、敷布団セットと同じ収納袋に入っています');
+    // スポンジの数（自動）
+    lines.push(_lineSpongeLine(nextEntry));
     lines.push('');
     lines.push('よろしくお願いします！🙌');
   }
