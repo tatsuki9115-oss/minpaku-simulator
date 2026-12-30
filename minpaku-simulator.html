@@ -6564,6 +6564,20 @@ function showLineTypeModal(code) {
   overlay.addEventListener('click', e => { if (e.target === overlay) document.body.removeChild(overlay); });
 }
 
+// 清掃代と支払い方法の行（2026-12-30 オーナー）。頼む前に金額を文字で伝えるため、①清掃依頼と②清掃直前連絡の両方に入れる
+//   金額＝支払明細書と同じ計算（calcStaffPay）。担当なし・料金が未登録の人には出さない（物件の標準額をまちがって送らないため）
+function _lineFeeLines(b) {
+  const chk = bookingChecks[b.code] || {}, name = chk.cleaningStaffName || '';
+  if (!name) return [];
+  const prop = properties.find(p => p.id === getBookingPropId(b));
+  const reg = prop ? (prop.cleaningStaff || []).find(s => s.name === name) : null;
+  if (chk.cleaningFee == null && !(reg && reg.fee != null && reg.fee !== '')) return [];
+  const fee = calcStaffPay(b, 1).cleaningFee;
+  if (!(fee > 0)) return [];
+  const how = { paypay: 'PayPay・清掃のあとすぐ', bank: '銀行振込・月末締め翌月払い' }[getStaffPayMethod(name)];
+  return [`💴 清掃代：${fee.toLocaleString('ja-JP')}円${how ? `（${how}）` : ''}`, '　→ コインランドリー代と買った物は、別に精算します', ''];
+}
+
 // ==================== ① 清掃依頼LINE文生成 ====================
 function generateBookingLineMsg(code) {
   const b = findBookingByCode(code);
@@ -6597,6 +6611,7 @@ function generateBookingLineMsg(code) {
   lines.push(`📅 ${_lineFmtDate(coStr)}`);
   lines.push(`👥 ${_lineGuestStr(b)}`);
   lines.push('');
+  lines.push(..._lineFeeLines(b));
   // チェックアウト当日に清掃できるか確認
   const coDay = coStr.split('/').map(Number)[2];
   lines.push(room ? `${coDay}日に【${room.no}号室】の清掃入れますか？` : `${coDay}日に清掃入れますか？`);
@@ -7196,6 +7211,7 @@ function generateCleaningReminderMsg(code) {
         : '▶▶ 🛏 お布団：【天袋のまま】 ◀◀');
     }
     lines.push('');
+    lines.push(..._lineFeeLines(b));
     lines.push('作業の手順は清掃アプリのとおりです。');
     lines.push('よろしくお願いします！🙌');
   } else {
@@ -7212,6 +7228,7 @@ function generateCleaningReminderMsg(code) {
     lines.push(`🛏️ リネン：${st.linen === '3' ? '3人分' : '2人分'}セット`);
     if (_isAtt302 && st.linen === '3') lines.push('　→ シングル用のシーツ・布団カバーは、敷布団セットと同じ収納袋に入っています');
     lines.push('');
+    lines.push(..._lineFeeLines(b));
     lines.push('よろしくお願いします！🙌');
   }
 
