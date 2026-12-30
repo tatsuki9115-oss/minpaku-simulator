@@ -2374,6 +2374,7 @@ function renderCalendarTab() {
             <div style="font-size:14px;font-weight:700;color:#1a1a2e;margin-top:2px">${escHtml(b.guestName||'ゲスト')}${_chBadge}</div>
             <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:5px;font-size:14px;font-weight:800;color:#1a1a2e">
               <span>🔑 ${fmtDW(b.checkin)}</span><span style="color:#aaa;font-weight:400">→</span><span>🚪 ${fmtDW(coStr)}</span><span style="font-size:11px;font-weight:800;color:#555;background:#F3F1EC;padding:2px 8px;border-radius:999px">${b.nights}泊</span>
+              ${b.code ? `<button onclick="editBookingNationality('${b.code}')" title="押すと国籍を直せます" style="min-height:26px;padding:2px 9px;font-size:11px;font-weight:700;border-radius:999px;border:1px solid ${chk.nationality ? '#CFE2FF' : '#E0DDD7'};background:${chk.nationality ? '#F5FAFF' : 'white'};color:${chk.nationality ? '#1565C0' : '#8A867F'};cursor:pointer">🌏 ${chk.nationality ? escHtml(String(chk.nationality)) : '国籍 未入力'}</button>` : ''}
             </div>
           </div>
           ${b.code ? `<!-- 2026-12-05 ボタンの整理：①まだのもの＝大きいボタン（今やる時期のものは赤）②済んだもの＝小さい✓の列（押すと戻せる）③スタッフ・支払通知・LINE生成 -->
@@ -2771,6 +2772,7 @@ function renderSettings() {
             <select aria-label="支払い方法" onchange="setStaffPayMethod(${escHtml(JSON.stringify(String(s.name||'')))},this.value);renderSettingsKeepOpen()" style="width:100%;margin-top:6px;padding:6px 8px;border:1.5px solid ${s.payMethod?'#e0e0e0':'#F59E0B'};border-radius:8px;font-size:12px;color:#333;background:white;box-sizing:border-box">
               ${payMethodOptions(s.payMethod)}
             </select>
+            <input type="url" aria-label="公式LINEのトークのアドレス" value="${escHtml(s.lineChat||'')}" placeholder="公式LINEのトークのアドレス（https://chat.line.biz/…）" style="width:100%;margin-top:6px;padding:6px 8px;border:1.5px solid #e0e0e0;border-radius:8px;font-size:12px;color:#333;box-sizing:border-box" onchange="setStaffLineChat(${escHtml(JSON.stringify(String(s.name||'')))},this.value);renderSettingsKeepOpen()">
             <label style="display:flex;align-items:center;gap:5px;margin-top:6px;cursor:pointer">
               <input type="checkbox" ${s.retired?'checked':''} onchange="updateCleaningStaff(${pi},${si},'retired',this.checked);saveData();renderSettingsKeepOpen()" style="width:15px;height:15px;cursor:pointer;flex-shrink:0">
               <span style="font-size:11px;color:#888">退職（今後の予約では選べなくする／過去の記録と金額はそのまま残ります）</span>
@@ -5078,6 +5080,28 @@ function setStaffPayMethod(name, val) {
   properties.forEach(p => (p.cleaningStaff || []).forEach(s => { if (s.name === name) s.payMethod = val || null; }));
   saveData();
 }
+// 公式LINE「清掃窓口」のトークのアドレス（2026-12-30 オーナー）。同じ名前の人は、どの物件でも同じ
+//   アドレスはクラウドにだけ保存する（公開しているコードには書かない）。chat.line.biz 以外は受け付けない
+function _oaChatUrl(v) {
+  const u = String(v || '').trim();
+  return /^https:\/\/chat\.line\.biz\/[A-Za-z0-9]+\/chat\/[A-Za-z0-9]+$/.test(u) ? u : '';
+}
+function setStaffLineChat(name, val) {
+  if (!name) return;
+  const raw = String(val || '').trim();
+  const u = _oaChatUrl(raw);
+  if (raw && !u) { showToast('公式LINEのトークのアドレスではないようです', 'error'); return; }
+  properties.forEach(p => (p.cleaningStaff || []).forEach(s => { if (s.name === name) s.lineChat = u || null; }));
+  saveData();
+}
+function getStaffLineChat(name) {
+  if (!name) return '';
+  for (const p of properties) {
+    const s = (p.cleaningStaff || []).find(x => x.name === name && _oaChatUrl(x.lineChat));
+    if (s) return _oaChatUrl(s.lineChat);
+  }
+  return '';
+}
 function getStaffPayMethod(name) {
   for (const p of properties) {
     const s = (p.cleaningStaff || []).find(x => x.name === name && x.payMethod);
@@ -6579,10 +6603,51 @@ function generateBookingLineMsg(code) {
   lines.push('もし難しい場合は入れるタイミングを教えてください😊');
   lines.push('お返事お待ちしています！');
 
-  showLineMessageModal('🗓️ 清掃依頼', lines.join('\n'));
+  showLineMessageModal('🗓️ 清掃依頼', lines.join('\n'), '', staffName);
 }
 
 // ==================== ② 清掃直前指示フォーム ====================
+// 🗑️ ゴミ箱にセットする袋＝次のゲストの泊数で決める（2026-12-30 オーナー）
+//   新子安：2泊まで事業用・3泊以上は透明／ATT（301・302）：2泊まで透明・3泊以上は事業用（物件で逆になるのは指示どおり）
+function _crTrashAuto(propId, nextEntry) {
+  const ci = nextEntry ? nextEntry.d : null;
+  const co = nextEntry ? parseDateStr(getCheckout(nextEntry.x)) : null;
+  const n = ci && co ? Math.round((co - ci) / 86400000) : 0;
+  if (!(n > 0)) return { val: 'clear', hint: '次の予約がまだないため「透明」にしています。違うときは選び直してください' };
+  const isFiore = String(propId) === '2';
+  const val = (n <= 2) === isFiore ? 'biz' : 'clear';
+  return { val, hint: `次のゲストは${n}泊 → 自動で「${val === 'biz' ? '事業用' : '透明'}」を選んでいます` };
+}
+
+// 🌏 国籍＝宿泊者名簿の1人目（代表者）。名簿チェックのときに bookingChecks の nationality へ入る（2026-12-30 オーナー）
+//   'jp'＝日本／'other'＝日本以外／''＝まだ分からない
+function _natKind(v) {
+  const t = String(v || '').normalize('NFKC').trim().toLowerCase().replace(/[.\s]/g, '');
+  if (!t) return '';
+  return /日本|にほん|にっぽん|japan|일본/.test(t) || t === 'jpn' || t === 'jp' ? 'jp' : 'other';
+}
+function setBookingNationality(code, val) {
+  if (!code) return;
+  if (!bookingChecks[code]) bookingChecks[code] = {};
+  bookingChecks[code].nationality = String(val || '').trim() || null;
+  try { localStorage.setItem(KEYS.bookingChecks, JSON.stringify(bookingChecks)); } catch (e) {}
+  fbdb.ref(KEYS.bookingChecks + '/' + code + '/nationality').set(bookingChecks[code].nationality).catch(e => console.warn('国籍の保存に失敗:', e));
+}
+function editBookingNationality(code) {
+  const v = prompt('国籍（代表者）。例：日本、中国、United States\n空欄にすると「未入力」に戻ります', String((bookingChecks[code] || {}).nationality || ''));
+  if (v === null) return;
+  setBookingNationality(code, v);
+  if (typeof renderCalendarTab === 'function') keepScroll(() => renderCalendarTab());
+}
+// 💌 メッセージカード＝次のゲストが日本人なら日本語、それ以外は英語。分からないときは自動で選ばない
+function _crCardAuto(nextEntry) {
+  if (!nextEntry) return { val: '', hint: '次の予約がまだないので、カードの種類を選んでください' };
+  const nat = String((bookingChecks[nextEntry.x.code] || {}).nationality || '');
+  const kind = _natKind(nat);
+  if (!kind) return { val: '', hint: '次のゲストの国籍がまだ入っていません（名簿がまだ）。カードの種類を選んでください' };
+  return { val: kind === 'jp' ? 'ja' : 'en', hint: `次のゲストの国籍：${nat} → 自動で「${kind === 'jp' ? '日本語' : '英語'}」を選んでいます` };
+}
+
 function showCleaningReminderForm(code) {
   const b = findBookingByCode(code);
   if (!b) return;
@@ -6625,6 +6690,8 @@ function showCleaningReminderForm(code) {
   const tpHint = (_nextTotal != null && _nextNights > 0)
     ? `次回は${_nextTotal}名×${_nextNights}泊 → 自動で${tpDefault}個にしています（÷5を切り上げ・最低1個）`
     : '次の予約がないため1個にしています';
+  const trashAuto = _crTrashAuto(propId, nextEntry);
+  const cardAuto = _crCardAuto(nextEntry);
   // 今回のゲスト（チェックアウトする人）：子連れか・7名以上か（ECRUのLINEに自動で入る）
   const _curKids  = Number(b.children || 0) + Number(b.infants || 0);
   const _curTotal = Number(b.adults || 0) + Number(b.children || 0);
@@ -6670,9 +6737,10 @@ function showCleaningReminderForm(code) {
       <div style="margin-bottom:14px">
         <div style="font-size:12px;font-weight:700;color:#555;margin-bottom:6px">🗑️ ゴミ袋の種類</div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
-          <button id="cr-trash-clear" onclick="crSelect('trash','clear')" style="padding:10px;border-radius:10px;border:2px solid #00B900;background:#f0fff0;color:#007a00;font-size:13px;font-weight:700;cursor:pointer">✅ 透明</button>
+          <button id="cr-trash-clear" onclick="crSelect('trash','clear')" style="padding:10px;border-radius:10px;border:2px solid #e0e0e0;background:#f9f9f9;color:#555;font-size:13px;font-weight:700;cursor:pointer">⚪️ 透明</button>
           <button id="cr-trash-biz" onclick="crSelect('trash','biz')" style="padding:10px;border-radius:10px;border:2px solid #e0e0e0;background:#f9f9f9;color:#555;font-size:13px;font-weight:700;cursor:pointer">🟡 事業用</button>
         </div>
+        <div style="font-size:10.5px;color:#888;margin-top:5px;line-height:1.5">${trashAuto.hint}</div>
       </div>
       `}
 
@@ -6715,9 +6783,10 @@ function showCleaningReminderForm(code) {
       <div style="margin-bottom:14px">
         <div style="font-size:12px;font-weight:700;color:#555;margin-bottom:6px">💌 メッセージカードの種類（なくなり次第終了）</div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
-          <button id="cr-card-ja" onclick="crSelect('card','ja')" style="padding:10px;border-radius:10px;border:2px solid #00B900;background:#f0fff0;color:#007a00;font-size:13px;font-weight:700;cursor:pointer">✅ 日本語</button>
+          <button id="cr-card-ja" onclick="crSelect('card','ja')" style="padding:10px;border-radius:10px;border:2px solid #e0e0e0;background:#f9f9f9;color:#555;font-size:13px;font-weight:700;cursor:pointer">🇯🇵 日本語</button>
           <button id="cr-card-en" onclick="crSelect('card','en')" style="padding:10px;border-radius:10px;border:2px solid #e0e0e0;background:#f9f9f9;color:#555;font-size:13px;font-weight:700;cursor:pointer">🌍 英語</button>
         </div>
+        <div style="font-size:10.5px;color:${cardAuto.val ? '#888' : '#c62828'};margin-top:5px;line-height:1.5">${escHtml(cardAuto.hint)}</div>
       </div>
 
       `}
@@ -6768,7 +6837,9 @@ function showCleaningReminderForm(code) {
   overlay.addEventListener('click', e => { if (e.target === overlay) document.body.removeChild(overlay); });
 
   // デフォルト選択状態を初期化
-  window._crState = { trash: 'clear', shop: 'none', card: 'ja', linen: '2', baby: 'none', futon: futonDefault, futonUsed: '0' };
+  window._crState = { trash: 'clear', shop: 'none', card: '', linen: '2', baby: 'none', futon: futonDefault, futonUsed: '0' };
+  if (document.getElementById('cr-trash-clear')) crSelect('trash', trashAuto.val);
+  if (cardAuto.val && document.getElementById('cr-card-ja')) crSelect('card', cardAuto.val);
 
   // 🛒 買い出し：清掃アプリの購入リストを読んで、自動で入れる（2026-12-28 オーナー）
   crLoadPurchaseList(code, propId);
@@ -6974,9 +7045,10 @@ function _crShowShopImage(blob) {
         <button onclick="document.body.removeChild(document.querySelector('[data-shopimg-modal]'))" style="background:none;border:none;font-size:24px;color:#bbb;cursor:pointer;line-height:1;padding:0 4px">×</button>
       </div>
       <div style="flex:1;overflow-y:auto;border:1px solid #eee;border-radius:10px;background:#fafafa"><img src="${url}" alt="買うもの" style="width:100%;display:block"></div>
-      ${canShare ? `<button onclick="navigator.share({ files: [window._crShopImgFile] }).catch(()=>{})" style="margin-top:10px;padding:13px;background:#00B900;border:none;border-radius:12px;color:white;font-size:14px;font-weight:800;cursor:pointer;flex-shrink:0">📤 LINEで送る（共有）</button>` : ''}
+      ${canShare ? `<button onclick="navigator.share({ files: [window._crShopImgFile] }).catch(()=>{})" style="margin-top:10px;padding:13px;background:#1565C0;border:none;border-radius:12px;color:white;font-size:14px;font-weight:800;cursor:pointer;flex-shrink:0">📤 共有する・写真に保存する</button>` : ''}
       <a href="${url}" download="kaumono.jpg" style="margin-top:8px;padding:12px;background:#f5f5f5;border-radius:12px;color:#333;font-size:13px;font-weight:700;text-align:center;text-decoration:none;flex-shrink:0">💾 画像を保存する</a>
-      <div style="font-size:10.5px;color:#888;margin-top:6px;text-align:center;flex-shrink:0">画像を長押ししても保存できます</div>
+      ${_oaChatButton((window._crShopImgCtx || {}).staffName, '{who}の公式LINEを開く', '')}
+      <div style="font-size:10.5px;color:#888;margin-top:6px;text-align:center;flex-shrink:0">先に画像を保存してから、公式LINEのトークで写真として送ってください（画像の長押しでも保存できます）</div>
     </div>`;
   document.body.appendChild(ov);
   ov.addEventListener('click', e => { if (e.target === ov) document.body.removeChild(ov); });
@@ -7034,6 +7106,7 @@ function generateCleaningReminderMsg(code) {
   // 番号が空のまま清掃スタッフに送らないよう止める
   if (!keybox && !confirm('キーボックス番号が入っていません。\n番号なしで文面を作りますか？')) { document.getElementById('cr-keybox')?.focus(); return; }
   if (_linenEl && !_linenVal && !confirm('リネン庫などの番号が入っていません。\n番号なしで文面を作りますか？')) { _linenEl.focus(); return; }
+  if (document.getElementById('cr-card-ja') && !st.card) { showToast('メッセージカードの種類（日本語・英語）を選んでください', 'error'); document.getElementById('cr-card-ja').scrollIntoView({ block: 'center' }); return; }
   // 入れた番号はクラウドに覚える（どの端末でも次から自動で入る・公開コードには書かない）
   if (keybox) setCodeMemo('kb_' + String(propId), keybox);
   if (_linenVal) setCodeMemo('linen_' + String(propId), _linenVal);
@@ -7151,11 +7224,12 @@ function generateCleaningReminderMsg(code) {
       place: room ? `ATTビル ${room.no}号室` : propName,
       date: _lineFmtDate(coStr),
       note: shopNote,
+      staffName: staffName2,
       items: (window._crShopItems && window._crShopItems.appProp === _appProp) ? window._crShopItems.items : [],
     };
-    shopImgBtn = `<button onclick="crMakeShopImage()" style="margin-top:8px;width:100%;padding:13px;background:#fff;border:2px solid #FF6D00;border-radius:12px;color:#E65100;font-size:14px;font-weight:800;cursor:pointer;flex-shrink:0">🖼 買うものを1枚の画像にする（LINEで送る用）</button>`;
+    shopImgBtn = `<button onclick="crMakeShopImage()" style="margin-top:8px;width:100%;padding:13px;background:#fff;border:2px solid #FF6D00;border-radius:12px;color:#E65100;font-size:14px;font-weight:800;cursor:pointer;flex-shrink:0">🖼 買うものを1枚の画像にする</button>`;
   }
-  showLineMessageModal('🧹 清掃直前指示', lines.join('\n'), shopImgBtn);
+  showLineMessageModal('🧹 清掃直前指示', lines.join('\n'), shopImgBtn, staffName2);
 
   // LINE生成時に「直前連絡済み」フラグを自動で立てる
   if (b.code) {
@@ -7168,22 +7242,49 @@ function generateCleaningReminderMsg(code) {
 }
 
 // ==================== LINEメッセージ表示モーダル ====================
-function showLineMessageModal(title, msg, extraHtml) {
+// 文をコピーする。リンクを開く前に済ませたいので、まず待ち時間のない方法でコピーする
+function copyLineMsg() {
+  const t = document.getElementById('line-msg-area');
+  if (!t) return;
+  t.focus(); t.select(); t.setSelectionRange(0, t.value.length);
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch (e) {}
+  if (ok) { showToast('コピーしました！', 'success'); return; }
+  if (navigator.clipboard) navigator.clipboard.writeText(t.value).then(() => showToast('コピーしました！', 'success')).catch(() => showToast('コピーできませんでした。文を長押ししてコピーしてください', 'error'));
+  else showToast('コピーできませんでした。文を長押ししてコピーしてください', 'error');
+}
+
+// 公式LINE「清掃窓口」の、その人のトークを開くボタン（2026-12-30 オーナー）
+//   送信そのものは公式LINEの画面で押す（このページから直接は送らない）
+function _oaChatButton(staffName, label, onclick) {
+  const url = getStaffLineChat(staffName);
+  if (!url) return '';
+  const who = `${escHtml(String(staffName).replace(/さん$/, ''))}さん`;
+  return `<a href="${escHtml(url)}" target="_blank" rel="noopener" ${onclick ? `onclick="${onclick}"` : ''} style="display:block;margin-top:12px;flex-shrink:0;width:100%;box-sizing:border-box;padding:15px;background:#00B900;border-radius:12px;color:white;font-size:15px;font-weight:800;text-align:center;text-decoration:none">💬 ${label.replace('{who}', who)}</a>`;
+}
+
+function showLineMessageModal(title, msg, extraHtml, staffName) {
   const existing = document.querySelector('[data-line-modal]');
   if (existing) document.body.removeChild(existing);
 
+  const oaBtn = _oaChatButton(staffName, 'コピーして{who}の公式LINEを開く', 'copyLineMsg()');
+  const note = oaBtn
+    ? 'トークが開いたら、貼り付けて送信してください。打てないときは「手動チャットで対応」を押します'
+    : (staffName ? `${escHtml(staffName)}の公式LINEのトークが未登録です（設定 → 清掃スタッフ）。コピーして貼り付けてください` : '担当スタッフを選ぶと、その人の公式LINEを開くボタンが出ます');
   const overlay = document.createElement('div');
   overlay.setAttribute('data-line-modal', '1');
   overlay.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.55);z-index:9999;display:flex;align-items:flex-end;justify-content:center';
   overlay.innerHTML = `
-    <div style="background:white;border-radius:20px 20px 0 0;padding:20px 16px 36px;width:100%;max-width:600px;max-height:82vh;display:flex;flex-direction:column;box-sizing:border-box">
+    <div style="background:white;border-radius:20px 20px 0 0;padding:20px 16px 36px;width:100%;max-width:600px;max-height:88vh;display:flex;flex-direction:column;box-sizing:border-box">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-shrink:0">
         <div style="font-size:15px;font-weight:800;color:#1a1a2e">📱 ${escHtml(title)}</div>
         <button onclick="document.body.removeChild(document.querySelector('[data-line-modal]'))" style="background:none;border:none;font-size:24px;color:#bbb;cursor:pointer;line-height:1;padding:0 4px">×</button>
       </div>
-      <textarea id="line-msg-area" readonly style="flex:1;min-height:220px;border:1.5px solid #eee;border-radius:12px;padding:14px;font-size:14px;line-height:1.8;color:#333;resize:none;font-family:inherit;background:#f8f8f8;white-space:pre">${escHtml(msg)}</textarea>
-      <button onclick="(function(){const t=document.getElementById('line-msg-area');if(navigator.clipboard){navigator.clipboard.writeText(t.value).then(()=>showToast('コピーしました！LINEに貼り付けてください','success')).catch(()=>{t.select();document.execCommand('copy');showToast('コピーしました！','success')});}else{t.select();document.execCommand('copy');showToast('コピーしました！','success');}})()" style="margin-top:12px;flex-shrink:0;width:100%;padding:15px;background:#00B900;border:none;border-radius:12px;color:white;font-size:15px;font-weight:800;cursor:pointer;letter-spacing:.5px">
-        📋 コピーしてLINEに貼り付け
+      <textarea id="line-msg-area" readonly style="flex:1;min-height:38vh;border:1.5px solid #eee;border-radius:12px;padding:14px;font-size:14px;line-height:1.8;color:#333;resize:none;font-family:inherit;background:#f8f8f8;white-space:pre">${escHtml(msg)}</textarea>
+      ${oaBtn}
+      <div style="font-size:11px;color:#888;margin-top:6px;line-height:1.5;text-align:center;flex-shrink:0">${note}</div>
+      <button onclick="copyLineMsg()" style="margin-top:8px;flex-shrink:0;width:100%;padding:13px;border-radius:12px;font-size:14px;font-weight:800;cursor:pointer;${oaBtn ? 'background:#fff;border:2px solid #00B900;color:#007a00' : 'background:#00B900;border:2px solid #00B900;color:white'}">
+        📋 コピーだけする（直してから送るとき）
       </button>
       ${extraHtml || ''}
     </div>`;
