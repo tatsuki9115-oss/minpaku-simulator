@@ -2325,7 +2325,8 @@ function renderCalendarTab() {
         const garbageAlert = b.code && !chk.garbageDone && getBookingPropId(b) === 2 && daysToCO >= 0 && daysToCO <= 3;
         // ウェルカムボード更新（ECRUのみ・チェックアウト3日前〜当日＝清掃直前連絡と同じ）
         const boardAlert = b.code && !chk.welcomeBoardDone && isEcruProp(getBookingPropId(b)) && daysToCO >= 0 && daysToCO <= 3;
-        const hasAlert = formAlert || cleanAlert || garbageAlert || checkinMsgAlert || welcomeMsgAlert || cleaningReminderAlert;
+        const reChange = crChange(b); // 🔁 直前連絡のあとに、次の予約が変わった
+        const hasAlert = !!reChange || formAlert || cleanAlert || garbageAlert || checkinMsgAlert || welcomeMsgAlert || cleaningReminderAlert;
         const borderStyle = hasAlert ? 'border:2px solid #E53935' : 'border:1px solid #f0f0f0';
 
         const noStaffSelected = staffOpts.length > 0 && !chk.cleaningStaffName;
@@ -2378,6 +2379,7 @@ function renderCalendarTab() {
             </div>
           </div>
           ${b.code ? `<!-- 2026-12-05 ボタンの整理：①まだのもの＝大きいボタン（今やる時期のものは赤）②済んだもの＝小さい✓の列（押すと戻せる）③スタッフ・支払通知・LINE生成 -->
+          ${reChange ? `<div style="margin-bottom:8px;font-size:12px;font-weight:800;color:#D32F2F">🔁 清掃の再連絡（次の予約が変わりました）${_crChangeHtml(b, reChange)}</div>` : ''}
           ${_ckTodoHtml}
           ${_ckDoneHtml}
           <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:8px">
@@ -4653,6 +4655,9 @@ function renderDashboard() {
     return diff >= 0 && diff <= 3;
   }).sort((a,b2) => (getCO(a)||now) - (getCO(b2)||now));
 
+  // 🔁 清掃の再連絡アラート（直前連絡のあとに、次の予約が変わった・チェックアウト当日まで）
+  const alertCleaningRe = _allBooks.filter(b => crChange(b)).sort((a,b2) => (getCO(a)||now) - (getCO(b2)||now));
+
   let html = '';
 
   // 今月・前月の売上計算
@@ -4791,7 +4796,7 @@ function renderDashboard() {
   </div>`;
 
   // ========== アラートカード ==========
-  const hasAlerts = alertForm.length > 0 || alertClean.length > 0 || alertGarbage.length > 0 || alertCheckinMsg.length > 0 || alertWelcomeMsg.length > 0 || alertCleaningReminder.length > 0 || alertWelcomeBoard.length > 0;
+  const hasAlerts = alertForm.length > 0 || alertClean.length > 0 || alertGarbage.length > 0 || alertCheckinMsg.length > 0 || alertWelcomeMsg.length > 0 || alertCleaningReminder.length > 0 || alertWelcomeBoard.length > 0 || alertCleaningRe.length > 0;
   if (hasAlerts) {
     // 2026-11-12 オーナー指示：種類ごとではなく「予約ごとに1枚」にまとめ、急ぎの順に並べる
     // （同じゲストが種類の数だけ何度も出て長くなっていたため。出す条件＝上の alert〜 の絞り込みは変えていない）
@@ -4803,11 +4808,13 @@ function renderDashboard() {
       clean:            { icon: '🧹', label: '清掃手配',                 field: 'cleaningDone',         btn: '✅ 手配済みにする', base: 'ci' },
       welcomeBoard:     { icon: '🪧', label: 'ウェルカムボード更新',     field: 'welcomeBoardDone',     btn: '✅ 更新済みにする', base: 'co' },
       cleaningReminder: { icon: '🧹', label: '清掃直前連絡',             field: 'cleaningReminderDone', btn: '✅ 連絡済みにする', base: 'co' },
+      cleaningRe:       { icon: '🔁', label: '清掃の再連絡（次の予約が変わりました）', base: 'co' },
       garbage:          { icon: '🗑️', label: 'ゴミ回収依頼',             field: 'garbageDone',          btn: '✅ 依頼済みにする', base: 'co' },
     };
     const alertLists = [
       ['checkinMsg', alertCheckinMsg], ['welcomeMsg', alertWelcomeMsg], ['form', alertForm], ['clean', alertClean],
       ['welcomeBoard', alertWelcomeBoard], ['cleaningReminder', alertCleaningReminder], ['garbage', alertGarbage],
+      ['cleaningRe', alertCleaningRe],
     ];
     const alertGroups = new Map(); // 予約コード → { b, items:[{type, diff}] }
     let alertTotal = 0;
@@ -4840,8 +4847,8 @@ function renderDashboard() {
         return `<div style="display:flex;align-items:center;gap:8px;margin-top:6px">
           <span style="flex-shrink:0;width:20px;text-align:center;font-size:15px">${t.icon}</span>
           <span style="flex:1;min-width:0;font-size:12px;font-weight:700;color:#333;line-height:1.35">${t.label} <span style="font-weight:800;color:${urgentColor};white-space:nowrap">${t.base === 'co' ? '🚪' : '🔑'}${diffLabel}</span></span>
-          <button onclick="event.stopPropagation();toggleCheckForDash('${b.code}','${t.field}')" style="font-size:11px;font-weight:700;padding:7px 9px;border-radius:9px;border:none;cursor:pointer;background:#1C1C1E;color:white;flex-shrink:0;white-space:nowrap;line-height:1.2;text-align:center">${t.btn}</button>
-        </div>`;
+          ${t.field ? `<button onclick="event.stopPropagation();toggleCheckForDash('${b.code}','${t.field}')" style="font-size:11px;font-weight:700;padding:7px 9px;border-radius:9px;border:none;cursor:pointer;background:#1C1C1E;color:white;flex-shrink:0;white-space:nowrap;line-height:1.2;text-align:center">${t.btn}</button>` : ''}
+        </div>${it.type === 'cleaningRe' ? _crChangeHtml(b, crChange(b)) : ''}`;
       }).join('');
       return `<div onclick="gotoCalendarFromAlert('${ciStr}','${b.code}')" style="margin-top:8px;padding:8px 8px 9px 10px;border-left:4px solid ${edge};background:#FAFAF9;border-radius:0 10px 10px 0;cursor:pointer">
         <div style="display:flex;align-items:baseline;gap:6px;flex-wrap:wrap">
@@ -5693,6 +5700,7 @@ function deleteSpotWork(id) {
 function toggleCheckForDash(code, field) {
   if (!bookingChecks[code]) bookingChecks[code] = {};
   bookingChecks[code][field] = !bookingChecks[code][field];
+  _crOnReminderToggle(code, field);
   saveBookingChecks();
   renderDashboard();
 }
@@ -6501,12 +6509,13 @@ function _lineNextEntry(currentCode, propId, coStr) {
 }
 
 // 清掃のとき置く新品のスポンジの数＝次のゲストの泊数で決める：1〜2泊＝1個／3〜6泊＝2個／7泊以上＝3個。国領（ECRU）だけ（2026-12-28 オーナー）
+function _spongeCount(n) { return n >= 7 ? 3 : n >= 3 ? 2 : 1; }
 function _lineSpongeLine(nextEntry) {
   const ci = nextEntry ? nextEntry.d : null;
   const co = nextEntry ? parseDateStr(getCheckout(nextEntry.x)) : null;
   const n = ci && co ? Math.round((co - ci) / 86400000) : 0;
   if (!(n > 0)) return '🧽 スポンジ：新品を1個置く（次の予約がまだないため）';
-  return `🧽 スポンジ：新品を${n >= 7 ? 3 : n >= 3 ? 2 : 1}個置く（次のゲストは${n}泊）`;
+  return `🧽 スポンジ：新品を${_spongeCount(n)}個置く（次のゲストは${n}泊）`;
 }
 
 // ==================== パターン選択モーダル ====================
@@ -6621,6 +6630,82 @@ function generateBookingLineMsg(code) {
   showLineMessageModal('🗓️ 清掃依頼', lines.join('\n'), '', staffName);
 }
 
+// ==================== 🔁 清掃の再連絡（2027-01-01 オーナー） ====================
+// 清掃直前連絡で伝えた「次の予約」を覚えておき、チェックアウト当日までに日付・泊数・人数が変わったら（キャンセル・新しい予約も）知らせる。
+// 送り直すのは変わったところだけでなく、全文を最新にした「差し替え」の文（オーナー「前回送った内容を更新、差し替えの方がいい」）。
+// bookingChecks[予約].crSent = { at, staff, next:{…}｜{none:true}, opts:{ゴミ袋など} }。キーボックスなどの番号は入れない。
+// メールは minpaku-sync（src/renraku.js）が同じ crSent を見て送る＝形を変えるときは両方直す
+function _crNextSnap(entry) {
+  if (!entry) return { none: true };
+  const x = entry.x, co = parseDateStr(getCheckout(x));
+  return { checkin: x.checkin, nights: entry.d && co ? Math.round((co - entry.d) / 86400000) : 0,
+    adults: x.adults == null || x.adults === '' ? '' : Number(x.adults), children: Number(x.children) || 0, infants: Number(x.infants) || 0 };
+}
+// 予約番号は比べない（取り直しで番号だけ変わったときは、伝えた内容が同じなので知らせない）
+function _crNextSig(n) {
+  if (!n || n.none) return 'none';
+  return [String(n.checkin).split('/').map(Number).join('/'), Number(n.nights) || 0, n.adults == null ? '' : n.adults, Number(n.children) || 0, Number(n.infants) || 0].join('|');
+}
+function _crGuestShort(n) {
+  const a = n.adults == null || n.adults === '' ? '人数不明' : `大人${n.adults}名`;
+  return a + (Number(n.children) ? `・子ども${n.children}名` : '') + (Number(n.infants) ? `・乳幼児${n.infants}名` : '');
+}
+function _crNextText(n) { return !n || n.none ? '予約なし' : `${_lineFmtDate(n.checkin)} ${_crGuestShort(n)}・${n.nights}泊`; }
+// 前に伝えた人と今の担当が同じか（担当が分からないときは同じとみなす）
+function _crSameStaff(ch, b) {
+  const was = ch.sent.staff || '', now = (bookingChecks[b.code] || {}).cleaningStaffName || '';
+  return !was || was === now;
+}
+// 伝えた内容と今が違えば { sent, now } を返す。直前連絡がまだ・同じ・チェックアウトが過ぎた、なら null
+function crChange(b) {
+  const chk = b && b.code ? bookingChecks[b.code] : null;
+  if (!chk || !chk.cleaningReminderDone || !chk.crSent || !chk.crSent.next) return null;
+  const co = parseDateStr(getCheckout(b)), t = new Date();
+  if (!co || co < new Date(t.getFullYear(), t.getMonth(), t.getDate())) return null;
+  const now = _crNextSnap(_lineNextEntry(b.code, getBookingPropId(b), getCheckout(b)));
+  return _crNextSig(now) === _crNextSig(chk.crSent.next) ? null : { sent: chk.crSent, now };
+}
+function _crSnapshot(b, opts) {
+  return { at: new Date().toISOString(), staff: (bookingChecks[b.code] || {}).cleaningStaffName || '',
+    next: _crNextSnap(_lineNextEntry(b.code, getBookingPropId(b), getCheckout(b))), ...(opts ? { opts } : {}) };
+}
+// 「直前連絡」の印を手で付けた・外したとき：付けたら今の「次の予約」を覚え、外したら忘れる
+function _crOnReminderToggle(code, field) {
+  if (field !== 'cleaningReminderDone') return;
+  const b = findBookingByCode(code), chk = bookingChecks[code];
+  if (!b || !chk) return;
+  if (chk.cleaningReminderDone) chk.crSent = _crSnapshot(b); else delete chk.crSent;
+}
+// 差し替えを送ったあと（または送らなくてよいとき）に押す＝今の内容を「伝えた内容」にする。文を作っただけでは消えない
+function crCommitSent(code) {
+  const b = findBookingByCode(code);
+  if (!b || !bookingChecks[code]) return;
+  const p = window._crPending && window._crPending.code === code ? window._crPending.snap : null;
+  // 文を作ったあとにまた変わっていたら、送った文の内容のほうを覚える（＝まだ「再連絡」が残る）
+  bookingChecks[code].crSent = p || _crSnapshot(b, (bookingChecks[code].crSent || {}).opts);
+  window._crPending = null;
+  saveBookingChecks();
+  const m = document.querySelector('[data-line-modal]');
+  if (m) document.body.removeChild(m);
+  showToast('再連絡を済みにしました', 'success');
+  if (typeof renderCalendarTab === 'function') keepScroll(() => renderCalendarTab());
+  if (typeof renderDashboard === 'function') keepScroll(() => renderDashboard());
+}
+function crSkip(code) {
+  if (confirm('再連絡を済みにしますか？\n（送ったあと、または送らなくてよいときに押します）')) crCommitSent(code);
+}
+// ホームとカレンダーに出す「前回→今」とボタン
+function _crChangeHtml(b, ch) {
+  return `<div style="margin-top:5px;padding:8px 10px;border-radius:9px;background:#FFF8E1;font-size:12px;line-height:1.6;color:#333">
+      <div style="color:#6B6862">前回：${escHtml(_crNextText(ch.sent.next))}</div>
+      <div style="font-weight:800">今　：${escHtml(_crNextText(ch.now))}</div>
+      <div style="display:grid;grid-template-columns:2fr 1fr;gap:6px;margin-top:6px">
+        <button onclick="event.stopPropagation();showCleaningReminderForm('${b.code}')" style="min-height:40px;font-size:12px;font-weight:800;border-radius:9px;border:none;cursor:pointer;background:#E65100;color:white">🔁 差し替えの文を作る</button>
+        <button onclick="event.stopPropagation();crSkip('${b.code}')" style="min-height:40px;font-size:12px;font-weight:700;border-radius:9px;border:1.5px solid #C8C5C0;cursor:pointer;background:white;color:#333">✅ 済みにする</button>
+      </div>
+    </div>`;
+}
+
 // ==================== ② 清掃直前指示フォーム ====================
 // 🗑️ ゴミ箱にセットする袋＝次のゲストの泊数で決める（2026-12-30 オーナー）
 //   新子安：2泊まで事業用・3泊以上は透明／ATT（301・302）：2泊まで透明・3泊以上は事業用（物件で逆になるのは指示どおり）
@@ -6632,6 +6717,18 @@ function _crTrashAuto(propId, nextEntry) {
   const isFiore = String(propId) === '2';
   const val = (n <= 2) === isFiore ? 'biz' : 'clear';
   return { val, hint: `次のゲストは${n}泊 → 自動で「${val === 'biz' ? '事業用' : '透明'}」を選んでいます` };
+}
+
+// 🛏️ 差し替えのときのリネン（ECRU以外）：人数が前回と同じなら前回のまま・変わったら3名以上で3人分。ふつうの直前連絡は今までどおり2人分から
+function _crLinenAuto(propId, nextEntry, change, sent) {
+  if (isEcruProp(propId)) return { val: '2', hint: '' };
+  // 送ったあとに開き直しただけのときは、前に伝えた人数分のまま（2人分に戻すと、次の差し替えで間違った数を覚えてしまう）
+  if (!change) { const v = ((sent || {}).opts || {}).linen; return v ? { val: v, hint: `前回の連絡と同じ「${v}人分」を選んでいます` } : { val: '2', hint: '' }; }
+  const total = n => (!n || n.none ? 0 : (Number(n.adults) || 0) + (Number(n.children) || 0));
+  const t = total(change.now), was = (change.sent.opts || {}).linen;
+  if (was && t === total(change.sent.next)) return { val: was, hint: `次の人数は前回と同じ → 前回と同じ「${was}人分」を選んでいます` };
+  const val = t >= 3 ? '3' : '2';
+  return { val, hint: change.now.none ? '次の予約がなくなったため「2人分」にしています' : `次は${t}名 → 自動で「${val}人分」を選んでいます` };
 }
 
 // 🌏 国籍＝宿泊者名簿の1人目（代表者）。名簿チェックのときに bookingChecks の nationality へ入る（2026-12-30 オーナー）
@@ -6707,6 +6804,9 @@ function showCleaningReminderForm(code) {
     : '次の予約がないため1個にしています';
   const trashAuto = _crTrashAuto(propId, nextEntry);
   const cardAuto = _crCardAuto(nextEntry);
+  // 🔁 前に伝えた「次の予約」から変わっているとき＝差し替えの文を作る
+  const change = crChange(b);
+  const linenAuto = _crLinenAuto(propId, nextEntry, change, (bookingChecks[code] || {}).crSent);
   // 今回のゲスト（チェックアウトする人）：子連れか・7名以上か（ECRUのLINEに自動で入る）
   const _curKids  = Number(b.children || 0) + Number(b.infants || 0);
   const _curTotal = Number(b.adults || 0) + Number(b.children || 0);
@@ -6824,6 +6924,7 @@ function showCleaningReminderForm(code) {
           <button id="cr-linen-2" onclick="crSelect('linen','2')" style="padding:10px;border-radius:10px;border:2px solid #00B900;background:#f0fff0;color:#007a00;font-size:13px;font-weight:700;cursor:pointer">✅ 2人分</button>
           <button id="cr-linen-3" onclick="crSelect('linen','3')" style="padding:10px;border-radius:10px;border:2px solid #e0e0e0;background:#f9f9f9;color:#555;font-size:13px;font-weight:700;cursor:pointer">👨‍👩‍👧 3人分</button>
         </div>
+        ${linenAuto.hint ? `<div style="font-size:10.5px;color:#888;margin-top:5px;line-height:1.5">${linenAuto.hint}</div>` : ''}
       </div>
       `}
 
@@ -6851,10 +6952,22 @@ function showCleaningReminderForm(code) {
   document.body.appendChild(overlay);
   overlay.addEventListener('click', e => { if (e.target === overlay) document.body.removeChild(overlay); });
 
+  // 差し替えのとき：変わったところを一番上に出す
+  if (change) {
+    const box = document.createElement('div');
+    box.style.cssText = 'background:#FFF8E1;border:2px solid #E65100;border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:12.5px;line-height:1.7;color:#333';
+    box.innerHTML = `<div style="font-weight:800;color:#E65100">🔁 前回の連絡のあと、次の予約が変わりました</div>
+      <div>前回：${escHtml(_crNextText(change.sent.next))}</div><div style="font-weight:800">今　：${escHtml(_crNextText(change.now))}</div>
+      ${_crSameStaff(change, b) ? '' : `<div style="color:#c62828;font-weight:700">担当が変わっているので（前回は${escHtml(change.sent.staff)}）、差し替えではなく、ふつうの直前連絡の文を作ります</div>`}`;
+    const sheet = overlay.firstElementChild;
+    sheet.insertBefore(box, sheet.children[1]);
+  }
+
   // デフォルト選択状態を初期化
   window._crState = { trash: 'clear', shop: 'none', card: '', linen: '2', baby: 'none', futon: futonDefault, futonUsed: '0' };
   if (document.getElementById('cr-trash-clear')) crSelect('trash', trashAuto.val);
   if (cardAuto.val && document.getElementById('cr-card-ja')) crSelect('card', cardAuto.val);
+  if (document.getElementById('cr-linen-2')) crSelect('linen', linenAuto.val);
 
   // 🛒 買い出し：清掃アプリの購入リストを読んで、自動で入れる（2026-12-28 オーナー）
   crLoadPurchaseList(code, propId);
@@ -7137,6 +7250,15 @@ function generateCleaningReminderMsg(code) {
   // staffNameに既に「さん」が含まれている場合は重複しないように除去
   const cleanStaffName2 = staffName2.replace(/さん$/, '').trim();
   const lines = [];
+  // 🔁 差し替え：前に伝えた「次の予約」から変わっていて、担当も同じとき。変わった行にだけ ★ と前回の内容を付ける
+  const change = crChange(b);
+  const re = change && _crSameStaff(change, b) ? change : null;
+  const reN = re ? re.sent.next : null;
+  const reO = (re && re.sent.opts) || {};
+  const was = (key, val, fmt) => (reO[key] == null || reO[key] === '' || String(reO[key]) === String(val)) ? '' : `　★変更（前回は${fmt(reO[key])}）`;
+  const _nn = nextEntry ? _crNextSnap(nextEntry).nights : 0;
+  const crOpts = { shop: st.shop === 'yes' ? 'yes' : 'none', shopNote: st.shop === 'yes' ? shopNote : '' };
+  if (re) { lines.push('🔄【差し替え】前回お送りした内容を更新しました。こちらが最新です🙏'); lines.push(''); }
   const room = _attRoomInfo(propId);
   if (room) lines.push(`${room.mark} ATTビル【${room.no}号室】${room.mark}`);
   if (cleanStaffName2) lines.push(`${cleanStaffName2}さん、${greeting}`);
@@ -7155,12 +7277,15 @@ function generateCleaningReminderMsg(code) {
   lines.push(`👥 ${_lineGuestStr(b)}`);
   lines.push('');
   if (nextEntry) {
-    lines.push(`🔑【次のチェックイン 15:00】`);
-    lines.push(`📅 ${_lineFmtDate(nextEntry.x.checkin)}`);
-    lines.push(`👥 ${_lineGuestStr(nextEntry.x)}`);
+    const nowN = _crNextSnap(nextEntry), had = reN && !reN.none;
+    const d = n => _lineFmtDate(n.checkin);
+    lines.push(`🔑【次のチェックイン 15:00】${re ? '★ここが変わりました' : ''}`);
+    lines.push(`📅 ${_lineFmtDate(nextEntry.x.checkin)}${!re ? '' : !had ? '（前回は「予約なし」とお伝えしていました）' : d(reN) !== d(nowN) ? `（前回は${d(reN)}）` : ''}`);
+    lines.push(`👥 ${_lineGuestStr(nextEntry.x)}${had && _crGuestShort(reN) !== _crGuestShort(nowN) ? `（前回は${_crGuestShort(reN)}）` : ''}`);
+    if (had && Number(reN.nights) !== nowN.nights) lines.push(`🌙 ${nowN.nights}泊（前回は${reN.nights}泊）`);
   } else {
-    lines.push('🔑【次のチェックイン】');
-    lines.push('　現時点で予約なし');
+    lines.push(`🔑【次のチェックイン】${re ? '★ここが変わりました' : ''}`);
+    lines.push(`　現時点で予約なし${reN && !reN.none ? `（前回は${_lineFmtDate(reN.checkin)}・${_crGuestShort(reN)}）` : ''}`);
   }
   lines.push('');
   lines.push('━━━━━━ 当日の指示 ━━━━━━');
@@ -7174,8 +7299,11 @@ function generateCleaningReminderMsg(code) {
       else lines.push(`　→ ${shopNote}`);
     }
     lines.push('　※清掃前にお買い物をお願いします');
+    if (was('shop', 'yes', x => x)) lines.push('　★変更（前回は「不要」）');
+    else if (re && reO.shop === 'yes' && (reO.shopNote || '') !== shopNote) lines.push('　★買うものが前回から変わりました');
   } else {
     lines.push(`▶▶ 🛒 買い出し：【不要】 ◀◀`);
+    if (was('shop', 'none', x => x)) lines.push('　★変更（前回は「あり」）');
   }
   lines.push('');
   if (_isEcru) {
@@ -7186,9 +7314,10 @@ function generateCleaningReminderMsg(code) {
     if (linenCode) lines.push(`🔢 リネン庫などの番号：${linenCode}`);
     // トイレの棚に置くトイレットペーパーの予備
     const tp = (document.getElementById('cr-tp')?.value || '').replace(/[^0-9]/g, '');
-    if (tp) lines.push(`🧻 トイレットペーパーの予備：${tp}個（トイレの棚に置く）`);
+    if (tp) lines.push(`🧻 トイレットペーパーの予備：${tp}個（トイレの棚に置く）${was('tp', tp, x => x + '個')}`);
     // スポンジの数（自動・国領だけ）
-    lines.push(_lineSpongeLine(nextEntry));
+    crOpts.tp = tp; crOpts.sponge = _spongeCount(_nn);
+    lines.push(_lineSpongeLine(nextEntry) + was('sponge', crOpts.sponge, x => x + '個'));
     // 今回のゲストが子連れ／7名以上のとき（自動）
     if (_curKidsL > 0 || _curTotalL >= 7) {
       lines.push('');
@@ -7209,23 +7338,29 @@ function generateCleaningReminderMsg(code) {
       lines.push(out
         ? (outN > 0 ? `▶▶ 🛏 お布団：【8畳に${outN}組出す】 ◀◀` : '▶▶ 🛏 お布団：【使う組数だけ8畳に出す】 ◀◀')
         : '▶▶ 🛏 お布団：【天袋のまま】 ◀◀');
+      crOpts.futon = out ? (outN > 0 ? `8畳に${outN}組出す` : '使う組数だけ8畳に出す') : '天袋のまま';
+      const w = was('futon', crOpts.futon, x => x);
+      if (w) lines.push(w);
     }
     lines.push('');
     lines.push(..._lineFeeLines(b));
     lines.push('作業の手順は清掃アプリのとおりです。');
     lines.push('よろしくお願いします！🙌');
   } else {
-    lines.push(`🗑️ ゴミ袋：${st.trash === 'biz' ? '事業用' : '透明'}`);
+    crOpts.trash = st.trash === 'biz' ? '事業用' : '透明';
+    lines.push(`🗑️ ゴミ袋：${crOpts.trash}${was('trash', crOpts.trash, x => x)}`);
     // キーボックス
     if (keybox) lines.push(`🔐 ${room ? room.no + '号室の' : ''}キーボックス：${keybox}`);
     // ATTビル302は折り鶴・メッセージカードを置かない／シングル用のリネンは敷布団セットと同じ収納袋（2026-11-18 オーナー）
     const _isAtt302 = String(propId) === '1790994662269';
     // カードと折り鶴は買い足さず、なくなり次第終了（2026-12-28 オーナー）
     if (!_isAtt302) {
-      lines.push(`💌 メッセージカード：${st.card === 'en' ? '英語' : '日本語'}`);
+      crOpts.card = st.card === 'en' ? '英語' : '日本語';
+      lines.push(`💌 メッセージカード：${crOpts.card}${was('card', crOpts.card, x => x)}`);
       lines.push('　→ カードと折り鶴は、なくなり次第終了です。なければ置かなくて大丈夫です');
     }
-    lines.push(`🛏️ リネン：${st.linen === '3' ? '3人分' : '2人分'}セット`);
+    crOpts.linen = st.linen === '3' ? '3' : '2';
+    lines.push(`🛏️ リネン：${crOpts.linen}人分セット${was('linen', crOpts.linen, x => x + '人分')}`);
     if (_isAtt302 && st.linen === '3') lines.push('　→ シングル用のシーツ・布団カバーは、敷布団セットと同じ収納袋に入っています');
     lines.push('');
     lines.push(..._lineFeeLines(b));
@@ -7246,12 +7381,17 @@ function generateCleaningReminderMsg(code) {
     };
     shopImgBtn = `<button onclick="crMakeShopImage()" style="margin-top:8px;width:100%;padding:13px;background:#fff;border:2px solid #FF6D00;border-radius:12px;color:#E65100;font-size:14px;font-weight:800;cursor:pointer;flex-shrink:0">🖼 買うものを1枚の画像にする</button>`;
   }
-  showLineMessageModal('🧹 清掃直前指示', lines.join('\n'), shopImgBtn, staffName2);
+  if (change) shopImgBtn += `<button onclick="crCommitSent('${b.code}')" style="margin-top:8px;width:100%;padding:13px;background:#E65100;border:none;border-radius:12px;color:white;font-size:14px;font-weight:800;cursor:pointer;flex-shrink:0">✅ 送った（再連絡を済みにする）</button>`;
+  showLineMessageModal(re ? '🔁 清掃の再連絡（差し替え）' : '🧹 清掃直前指示', lines.join('\n'), shopImgBtn, staffName2);
 
   // LINE生成時に「直前連絡済み」フラグを自動で立てる
   if (b.code) {
     if (!bookingChecks[b.code]) bookingChecks[b.code] = {};
     bookingChecks[b.code].cleaningReminderDone = true;
+    // 伝えた内容を覚える。変わったあとの文は、作っただけでは覚え直さない（「再連絡を済みにする」を押したとき＝crCommitSent）
+    const snap = _crSnapshot(b, crOpts);
+    if (change) window._crPending = { code: b.code, snap };
+    else { window._crPending = null; bookingChecks[b.code].crSent = snap; }
     saveBookingChecks();
     if (typeof renderCalendarTab === 'function') renderCalendarTab();
     if (typeof renderDashboard === 'function') renderDashboard();
@@ -7421,6 +7561,7 @@ function showDayDetail(year, month, day) {
 function toggleBookingCheck(code, field, year, month, day) {
   if (!bookingChecks[code]) bookingChecks[code] = {};
   bookingChecks[code][field] = !bookingChecks[code][field];
+  _crOnReminderToggle(code, field);
   saveBookingChecks();
   // カレンダーのドットを更新
   _refreshCalendarDots();
@@ -7449,6 +7590,7 @@ function toggleCheckFromList(code, field) {
     }
   }
   bookingChecks[code][field] = !bookingChecks[code][field];
+  _crOnReminderToggle(code, field);
   saveBookingChecks();
   renderCalendarTab();
 }
