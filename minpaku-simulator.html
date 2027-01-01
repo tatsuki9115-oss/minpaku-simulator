@@ -3681,6 +3681,53 @@ function calcInvestmentRecoveryStats() {
   return { propStats, recPeriodLabel, nowY, nowM };
 }
 
+// 初期費用を回収し終えた物件だけ：何日・何か月で回収したかと、回収後の利益（2027-01-02 オーナー）
+// 今月までの実績だけで見る（先の予測は入れない）。数え始め＝最初のチェックイン日
+// 回収した日＝月の売上と変動費は泊まった日に、家賃などの固定費と実費の変動費はその月の日数で均等に割って、日ごとに足した利益が初期費用を超えた最初の日
+function calcRecoveryDone(p) {
+  const init = (p.initialCosts || []).reduce((s, c) => s + (c.amount || 0), 0);
+  if (init <= 0 || !p.operationStart) return null;
+  const books = getAllBookings().filter(b => getBookingPropId(b) === p.id && b.checkin && b.revenue);
+  if (!books.length) return null;
+  const toDate = b => { const [y, m, d] = b.checkin.split('/').map(Number); return new Date(y, m - 1, d); };
+  const first = books.map(toDate).reduce((a, b) => b < a ? b : a);
+  const now = new Date(), today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const endY = today.getFullYear(), endM = today.getMonth() + 1;
+  let [y, m] = p.operationStart.split('-').map(Number), cum = 0, doneDate = null;
+  while (y < endY || (y === endY && m <= endM)) {
+    const dim = new Date(y, m, 0).getDate();
+    const pr = getMonthProrated(books, y, m);
+    const nights = new Array(dim).fill(0);
+    pr.items.forEach(({ b, share }) => {
+      const s = toDate(b), total = Number(b.nights) || 0;
+      const days = [];
+      for (let d = 1; d <= dim; d++) { const k = Math.round((new Date(y, m - 1, d) - s) / 86400000); if (k >= 0 && k < Math.max(total, 1)) days.push(d); }
+      days.forEach(d => { nights[d - 1] += (share.rev - share.varCost) / days.length; });
+    });
+    const spread = (getPropMonthFixedCosts(p, y, m) + (hasActualCosts(p.id, y, m) ? getPropMonthActualVarCosts(p, y, m) : 0)) / dim;
+    for (let d = 1; d <= dim; d++) {
+      cum += nights[d - 1] - spread;
+      const dt = new Date(y, m - 1, d);
+      if (!doneDate && cum >= init && dt <= today) doneDate = dt;
+    }
+    m++; if (m > 12) { m = 1; y++; }
+  }
+  if (!doneDate || cum < init) return null; // まだ・または回収したあとに下回っているときは「回収済み」にしない
+  const days = Math.round((doneDate - first) / 86400000) + 1;
+  return { days, months: Math.round(days / 30.4 * 10) / 10, date: doneDate, after: Math.round(cum - init) };
+}
+// 回収し終えた物件の表示（ホーム・実績・見込みの3か所で同じ）
+function recoveryDoneHtml(p, d) {
+  return `<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px">
+      <span style="display:flex;align-items:center;gap:6px;min-width:0"><span style="width:8px;height:8px;border-radius:50%;background:${getPropColor(p.id)};flex-shrink:0"></span><span style="font-size:13px;font-weight:800;color:#1C1C1E">${escHtml(p.name)}</span></span>
+      <span style="font-size:12px;font-weight:800;color:#1C7A40;white-space:nowrap">✅ 回収済み</span>
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;margin-top:5px;font-size:12px;color:#6B6862">
+      <span><strong style="color:#1C1C1E">${d.days}日（約${d.months}か月）</strong>で回収</span>
+      <span>回収後の利益（今月の予約分まで） <strong style="font-size:15px;color:#1C7A40">＋${d.after.toLocaleString('ja-JP')}円</strong></span>
+    </div>`;
+}
+
 function renderInvestmentRecovery() {
   const fmt = n => n.toLocaleString('ja-JP');
   const fmtS = n => { const a = Math.abs(n); return (a >= 10000 ? (n/10000).toFixed(1)+'万' : n.toLocaleString('ja-JP')) + '円'; };
@@ -3713,6 +3760,8 @@ function renderInvestmentRecovery() {
 
   // 物件別
   propStats.forEach((x, xi) => {
+    const recDone = calcRecoveryDone(x.prop);
+    if (recDone) { html += `<div class="recovery-prop-row">${recoveryDoneHtml(x.prop, recDone)}</div>`; return; }
     const barColor = getPropColor(x.prop.id);
 
     // PriceLabs予測の事前計算（ドーナツ用）
@@ -4951,8 +5000,10 @@ function renderDashboard() {
 
     if (recovStats.length > 0) {
       const recRows = recovStats.map(r => {
+        const recDone = calcRecoveryDone(r.prop);
+        if (recDone) return `<div style="margin-bottom:12px">${recoveryDoneHtml(r.prop, recDone)}</div>`;
         const barColor = r.pct >= 100 ? '#1C9A52' : r.pct >= 60 ? getPropColor(r.prop.id) : '#B0ADA8';
-        const monthsLabel = r.pct >= 100 ? `<span style="color:#1C9A52;font-weight:800">回収完了！</span>`
+        const monthsLabel = r.pct >= 100 ? `<span style="color:#1C7A40;font-weight:800">の見込み</span>`
           : r.monthsNeeded !== null ? `<span style="color:#E65100">あと約${r.monthsNeeded}ヶ月</span>`
           : `<span style="color:#B0ADA8">データ蓄積中</span>`;
         return `<div style="margin-bottom:10px">
@@ -4961,7 +5012,7 @@ function renderDashboard() {
             <span style="font-size:11px;font-weight:700;color:#888"><strong style="color:#1C1C1E">${r.pct}%</strong> 回収　${monthsLabel}</span>
           </div>
           <div style="height:6px;background:#F2F1EE;border-radius:3px;overflow:hidden">
-            <div style="height:100%;width:${Math.min(r.pct,100)}%;background:${barColor};border-radius:3px"></div>
+            <div style="height:100%;width:${Math.max(Math.min(r.pct,100),0)}%;background:${barColor};border-radius:3px"></div>
           </div>
         </div>`;
       }).join('');
@@ -6401,6 +6452,8 @@ function renderAnnual() {
     targetProps.forEach(p => {
       const init = (p.initialCosts || []).reduce((ss, c) => ss + (c.amount || 0), 0);
       if (init <= 0) return;
+      const recDone = calcRecoveryDone(p);
+      if (recDone) { rows += `<div style="padding:11px 0;border-bottom:1px solid #F2F1EE">${recoveryDoneHtml(p, recDone)}</div>`; return; }
       const at = targetProps.length > 1 ? _statsForProp(p.id, () => {
         let profit = 0;
         for (let fy = a.firstFY; fy <= a.todayFY; fy++) _calcFiscalYear(fy).monthlyStats.forEach(ms => { if (ms && !ms.isFuture) profit += ms.profit; });
