@@ -6627,7 +6627,7 @@ function generateBookingLineMsg(code) {
   lines.push('もし難しい場合は入れるタイミングを教えてください😊');
   lines.push('お返事お待ちしています！');
 
-  showLineMessageModal('🗓️ 清掃依頼', lines.join('\n'), '', staffName);
+  showLineMessageModal('🗓️ 清掃依頼', lines.join('\n'), '', staffName, { code, kind: '清掃依頼' });
 }
 
 // ==================== 🔁 清掃の再連絡（2027-01-01 オーナー） ====================
@@ -7382,7 +7382,7 @@ function generateCleaningReminderMsg(code) {
     shopImgBtn = `<button onclick="crMakeShopImage()" style="margin-top:8px;width:100%;padding:13px;background:#fff;border:2px solid #FF6D00;border-radius:12px;color:#E65100;font-size:14px;font-weight:800;cursor:pointer;flex-shrink:0">🖼 買うものを1枚の画像にする</button>`;
   }
   if (change) shopImgBtn += `<button onclick="crCommitSent('${b.code}')" style="margin-top:8px;width:100%;padding:13px;background:#E65100;border:none;border-radius:12px;color:white;font-size:14px;font-weight:800;cursor:pointer;flex-shrink:0">✅ 送った（再連絡を済みにする）</button>`;
-  showLineMessageModal(re ? '🔁 清掃の再連絡（差し替え）' : '🧹 清掃直前指示', lines.join('\n'), shopImgBtn, staffName2);
+  showLineMessageModal(re ? '🔁 清掃の再連絡（差し替え）' : '🧹 清掃直前指示', lines.join('\n'), shopImgBtn, staffName2, { code, kind: re ? '清掃の再連絡' : '清掃直前連絡', re: !!re, commit: !!change });
 
   // LINE生成時に「直前連絡済み」フラグを自動で立てる
   if (b.code) {
@@ -7406,6 +7406,7 @@ function copyLineMsg() {
   t.focus(); t.select(); t.setSelectionRange(0, t.value.length);
   let ok = false;
   try { ok = document.execCommand('copy'); } catch (e) {}
+  t.setSelectionRange(0, 0); t.blur(); // 選んだままだと、次の1文字で文が消えてしまう
   if (ok) { showToast('コピーしました！', 'success'); return; }
   if (navigator.clipboard) navigator.clipboard.writeText(t.value).then(() => showToast('コピーしました！', 'success')).catch(() => showToast('コピーできませんでした。文を長押ししてコピーしてください', 'error'));
   else showToast('コピーできませんでした。文を長押ししてコピーしてください', 'error');
@@ -7420,14 +7421,94 @@ function _oaChatButton(staffName, label, onclick) {
   return `<a href="${escHtml(url)}" target="_blank" rel="noopener" ${onclick ? `onclick="${onclick}"` : ''} style="display:block;margin-top:12px;flex-shrink:0;width:100%;box-sizing:border-box;padding:15px;background:#00B900;border-radius:12px;color:white;font-size:15px;font-weight:800;text-align:center;text-decoration:none">💬 ${label.replace('{who}', who)}</a>`;
 }
 
-function showLineMessageModal(title, msg, extraHtml, staffName) {
+// ---- 📤 ボタンを押したら、その人の公式LINEに届く（2026-12-30 オーナー） ----
+// 送るのは清掃アプリのサーバー（/api/owner-line）。このログインの本人だけが使え、宛先と鍵はサーバー側にだけある
+// ctx = { code, kind, staffName, requestId, busy }。requestId が同じあいだは、何回押しても1通しか届かない
+function _newRequestId() {
+  if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+  const h = [...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2, '0')).join('');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+async function _ownerLine(path, opt) {
+  const user = fbauth.currentUser;
+  if (!user) throw new Error('login');
+  const idToken = await user.getIdToken();
+  const o = opt || {};
+  return fetch(`${SEISOU_APP_URL}/api/owner-line${path || ''}`, { ...o, headers: { ...(o.headers || {}), Authorization: `Bearer ${idToken}` } });
+}
+const _lineSendBtnHtml = who => `<button id="line-send-btn" onclick="sendLineToStaff()" style="width:100%;padding:15px;background:#00B900;border:none;border-radius:12px;color:white;font-size:15px;font-weight:800;cursor:pointer">📤 ${who}にLINEで送る</button>`;
+const _lineSendNote = (t, color) => `<div style="font-size:11.5px;color:${color || '#888'};margin-top:6px;line-height:1.5;text-align:center">${t}</div>`;
+
+async function _initLineSend(overlay) {
+  const ctx = window._lineSendCtx, area = overlay.querySelector('#line-send-area');
+  if (!ctx || !area) return;
+  const manual = why => {
+    if (!overlay.isConnected) return;
+    const btn = _oaChatButton(ctx.staffName, 'コピーして{who}の公式LINEを開く', 'copyLineMsg()');
+    area.innerHTML = btn + _lineSendNote(btn ? `${why}トークが開いたら、貼り付けて送信してください` : `${why}コピーして送ってください`);
+  };
+  if (!ctx.staffName) { area.innerHTML = _lineSendNote('担当スタッフを選ぶと、LINEで送るボタンが出ます', '#c62828'); return; }
+  area.innerHTML = _lineSendNote('LINEで送れるか確認しています…');
+  try {
+    const res = await _ownerLine(`?staff=${encodeURIComponent(ctx.staffName)}&code=${encodeURIComponent(ctx.code || '')}`);
+    if (!res.ok) { manual(''); return; }
+    const d = await res.json();
+    if (!overlay.isConnected) return;
+    if (!d.ready) { manual(d.why === 'nostaff' ? `${escHtml(ctx.staffName)}は公式LINEとまだつながっていません。` : ''); return; }
+    const prev = (d.history || []).find(h => h.kind === ctx.kind && h.staff_name === ctx.staffName);
+    const when = prev ? escHtml(String(prev.created_at || '').slice(5, 16).replace('-', '/')) : '';
+    ctx.prev = !!prev;
+    area.innerHTML = _lineSendBtnHtml(escHtml(ctx.staffName))
+      + (prev ? _lineSendNote(prev.status === 'sent' ? (ctx.re ? `前の再連絡は ${when} に送信済みです。そのあとに変わった分の差し替えです` : `⚠️ この予約の${escHtml(ctx.kind)}は ${when} に送信済みです`) : `⚠️ ${when} に送りましたが、届いたか分かりません。先に公式LINEのトークを見てください`, '#c62828')
+              : _lineSendNote('上の文は、押す前にそのまま直せます'));
+  } catch (e) { manual(''); }
+}
+
+async function sendLineToStaff() {
+  const ctx = window._lineSendCtx, ta = document.getElementById('line-msg-area'), area = document.getElementById('line-send-area');
+  const overlay = document.querySelector('[data-line-modal]');
+  if (!ctx || !ta || !area || ctx.busy) return;
+  const text = ta.value.trim();
+  if (!text) { showToast('文が空です', 'error'); return; }
+  if (!confirm(`${ctx.staffName} に公式LINEで送ります。${ctx.prev && !ctx.re ? '\n⚠️ 前にも送っています。もう1通届きます。' : ''}\n送ったあとは取り消せません。よろしいですか？`)) return;
+  ctx.busy = true;
+  ta.readOnly = true;
+  const who = escHtml(ctx.staffName);
+  const show = html => { if (overlay.isConnected) area.innerHTML = html; };
+  show(_lineSendNote('送っています…'));
+  let r = { status: 'unknown' };
+  try {
+    const res = await _ownerLine('', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ requestId: ctx.requestId, staffName: ctx.staffName, code: ctx.code, kind: ctx.kind, text })
+    });
+    const d = await res.json().catch(() => ({}));
+    r = res.ok ? d : (res.status < 500 ? { status: 'rejected', reason: res.status === 401 ? 'login' : d.error } : { status: 'unknown' });
+  } catch (e) { if (e && e.message === 'login') r = { status: 'rejected', reason: 'login' }; }
+  ctx.busy = false;
+  if (r.status === 'sent') {
+    show(`<div style="padding:14px;background:#E8F5E9;border-radius:12px;color:#1B7A3D;font-size:15px;font-weight:800;text-align:center">✅ ${who}に送りました</div>`);
+    // 差し替えを送れたら、「再連絡」もそのまま済みにする（画面はここで閉じる）
+    if (ctx.commit) crCommitSent(ctx.code);
+    showToast(`${ctx.staffName}に送りました${ctx.commit ? '（再連絡も済みにしました）' : ''}`, 'success');
+    return;
+  }
+  if (r.status === 'rejected') {
+    const why = { limit: '今月の無料で送れる数（200通）を使い切っています', notfriend: '公式LINEの友だちになっていないか、ブロックされています', auth: 'LINEの鍵が使えなくなっています。クロコに伝えてください', nokey: 'LINEの鍵がまだ入っていません', nostaff: '公式LINEとまだつながっていません', login: 'ログインし直してください' }[r.reason] || 'LINEが受け付けませんでした';
+    ctx.requestId = _newRequestId();
+    if (overlay.isConnected) ta.readOnly = false;
+    show(_lineSendBtnHtml(who) + _lineSendNote(`❌ 送れませんでした：${why}`, '#c62828'));
+    return;
+  }
+  // 届いたか分からない：同じ番号のまま送り直す（前の1回が届いていれば、2通目は届かない）。文はここでは直せない
+  show(_lineSendBtnHtml(who).replace('にLINEで送る', 'にもう一度送る') + _lineSendNote('⚠️ 届いたか分かりませんでした。もう一度押しても、2通にはなりません', '#c62828'));
+}
+
+function showLineMessageModal(title, msg, extraHtml, staffName, sendInfo) {
   const existing = document.querySelector('[data-line-modal]');
   if (existing) document.body.removeChild(existing);
 
-  const oaBtn = _oaChatButton(staffName, 'コピーして{who}の公式LINEを開く', 'copyLineMsg()');
-  const note = oaBtn
-    ? 'トークが開いたら、貼り付けて送信してください。打てないときは「手動チャットで対応」を押します'
-    : (staffName ? `${escHtml(staffName)}の公式LINEのトークが未登録です（設定 → 清掃スタッフ）。コピーして貼り付けてください` : '担当スタッフを選ぶと、その人の公式LINEを開くボタンが出ます');
+  window._lineSendCtx = { code: '', kind: title, ...(sendInfo || {}), staffName: staffName || '', requestId: _newRequestId(), busy: false };
   const overlay = document.createElement('div');
   overlay.setAttribute('data-line-modal', '1');
   overlay.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.55);z-index:9999;display:flex;align-items:flex-end;justify-content:center';
@@ -7437,16 +7518,14 @@ function showLineMessageModal(title, msg, extraHtml, staffName) {
         <div style="font-size:15px;font-weight:800;color:#1a1a2e">📱 ${escHtml(title)}</div>
         <button onclick="document.body.removeChild(document.querySelector('[data-line-modal]'))" style="background:none;border:none;font-size:24px;color:#bbb;cursor:pointer;line-height:1;padding:0 4px">×</button>
       </div>
-      <textarea id="line-msg-area" readonly style="flex:1;min-height:38vh;border:1.5px solid #eee;border-radius:12px;padding:14px;font-size:14px;line-height:1.8;color:#333;resize:none;font-family:inherit;background:#f8f8f8;white-space:pre">${escHtml(msg)}</textarea>
-      ${oaBtn}
-      <div style="font-size:11px;color:#888;margin-top:6px;line-height:1.5;text-align:center;flex-shrink:0">${note}</div>
-      <button onclick="copyLineMsg()" style="margin-top:8px;flex-shrink:0;width:100%;padding:13px;border-radius:12px;font-size:14px;font-weight:800;cursor:pointer;${oaBtn ? 'background:#fff;border:2px solid #00B900;color:#007a00' : 'background:#00B900;border:2px solid #00B900;color:white'}">
-        📋 コピーだけする（直してから送るとき）
-      </button>
+      <textarea id="line-msg-area" aria-label="送る文" style="flex:1;min-height:38vh;border:1.5px solid #ddd;border-radius:12px;padding:14px;font-size:16px;line-height:1.7;color:#333;resize:none;font-family:inherit;background:#fff">${escHtml(msg)}</textarea>
+      <div id="line-send-area" style="margin-top:12px;flex-shrink:0"></div>
+      <button onclick="copyLineMsg()" style="margin-top:8px;flex-shrink:0;width:100%;padding:13px;border-radius:12px;font-size:14px;font-weight:800;cursor:pointer;background:#fff;border:2px solid #00B900;color:#007a00">📋 文をコピーする</button>
       ${extraHtml || ''}
     </div>`;
   document.body.appendChild(overlay);
-  overlay.addEventListener('click', e => { if (e.target === overlay) document.body.removeChild(overlay); });
+  overlay.addEventListener('click', e => { if (e.target === overlay && !(window._lineSendCtx || {}).busy) document.body.removeChild(overlay); });
+  _initLineSend(overlay);
 }
 
 // ==================== カレンダー日付詳細モーダル ====================
